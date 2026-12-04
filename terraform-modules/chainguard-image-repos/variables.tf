@@ -4,13 +4,10 @@ variable "parent_id" {
 }
 
 variable "repos" {
-  description = <<-EOT
-    Image repos to add to the organization, keyed by repo name. Each repo syncs
-    from a catalog source and may carry overlays, keyed by overlay name, that are
-    bound to that repo only. An overlay applies to every tag unless it sets
-    either tags (exact tag names) or variant (e.g. DEV for "-dev" tags).
-  EOT
+  description = "Image repos keyed by repo name, each with a catalog source and optional overlays. Overlay fields and validation are those of modules/image-repo."
 
+  # Typed rather than any so that repos with differently shaped overlays
+  # still unify into one map.
   type = map(object({
     source = string
     overlays = optional(map(object({
@@ -18,28 +15,9 @@ variable "repos" {
       environment  = optional(map(string), {})
       annotations  = optional(map(string), {})
       run_as       = optional(string)
-      certificates = optional(map(string), {}) # name => PEM content
+      certificates = optional(map(string), {})
       tags         = optional(list(string))
       variant      = optional(string)
     })), {})
   }))
-
-  validation {
-    condition = alltrue(flatten([
-      for r in values(var.repos) : [
-        for o in values(r.overlays) :
-        length(o.packages) + length(o.environment) + length(o.annotations) + length(o.certificates) > 0 || o.run_as != null
-      ]
-    ]))
-    error_message = "Each overlay must set at least one of packages, environment, annotations, run_as or certificates."
-  }
-
-  validation {
-    condition = alltrue(flatten([
-      for r in values(var.repos) : [
-        for o in values(r.overlays) : !(o.tags != null && o.variant != null)
-      ]
-    ]))
-    error_message = "An overlay may set tags or variant, not both."
-  }
 }

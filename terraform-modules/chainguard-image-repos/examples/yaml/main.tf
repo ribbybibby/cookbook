@@ -16,7 +16,7 @@ data "chainguard_group" "org" {
 }
 
 module "image_repos" {
-  source = "../"
+  source = "../../"
 
   parent_id = data.chainguard_group.org.id
   repos     = yamldecode(file("${path.module}/repos.yaml"))
