@@ -1,0 +1,7 @@
+# yaml-language-server: $schema=./schema.json
+overlay:
+  packages: [git]
+  environment:
+    TZ: UTC
+  annotations:
+    com.example/team: platform

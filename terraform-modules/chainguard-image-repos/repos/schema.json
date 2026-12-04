@@ -1,0 +1,54 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Chainguard image repo",
+  "description": "One file per repo in repos/. The filename is the repo name.",
+  "type": ["object", "null"],
+  "additionalProperties": false,
+  "properties": {
+    "source": {
+      "description": "Catalog image to sync from. Defaults to the filename.",
+      "type": "string"
+    },
+    "overlay": {
+      "description": "Custom Assembly overlay applied to every tag.",
+      "$ref": "#/definitions/overlay"
+    },
+    "dev_overlay": {
+      "description": "Custom Assembly overlay applied only to \"-dev\" tags, on top of overlay.",
+      "$ref": "#/definitions/overlay"
+    }
+  },
+  "definitions": {
+    "overlay": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "packages": {
+          "description": "Packages to add to the image.",
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "environment": {
+          "description": "Environment variables.",
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        },
+        "annotations": {
+          "description": "Image annotations.",
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        },
+        "run_as": {
+          "description": "User the image runs as.",
+          "type": "string"
+        },
+        "certificates": {
+          "description": "Certificate name to PEM content.",
+          "type": "object",
+          "additionalProperties": { "type": "string" }
+        }
+      }
+    }
+  }
+}

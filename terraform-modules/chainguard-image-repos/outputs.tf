@@ -1,6 +1,11 @@
 output "repo_ids" {
   description = "Repo UIDPs, keyed by repo name."
   value       = { for k, r in module.repo : k => r.id }
+
+  precondition {
+    condition     = length(local.unknown_keys) == 0
+    error_message = "Unknown keys in repos/: ${join(", ", local.unknown_keys)}. See repos/schema.json."
+  }
 }
 
 output "overlay_ids" {

@@ -1,53 +1,40 @@
 # Chainguard image repos with Custom Assembly overlays — Terraform example
 
-Adds container image repos to a Chainguard organization. Each repo syncs from
-a catalog source and can set two Custom Assembly overlays: `overlay` for every
-tag and `dev_overlay` for the `-dev` tags only.
+A layout for a platform team that manages a Chainguard organization's image
+repos in Terraform and lets developers add and customize images without
+writing any.
 
-`main.tf` holds the list of repos and a module block that creates each one
-with `modules/image-repo`:
-
-```hcl
-locals {
-  repos = [
-    {
-      name   = "nginx"
-      source = "nginx"
-    },
-    {
-      name   = "python"
-      source = "python"
-      overlay = {
-        packages = ["curl", "jq"]
-      }
-      dev_overlay = {
-        packages = ["strace", "gdb"]
-      }
-    },
-  ]
-}
-
-module "repo" {
-  source   = "./modules/image-repo"
-  for_each = { for r in local.repos : r.name => r }
-
-  parent_id      = data.chainguard_group.org.id
-  name           = each.value.name
-  catalog_source = each.value.source
-  overlay        = lookup(each.value, "overlay", null)
-  dev_overlay    = lookup(each.value, "dev_overlay", null)
-}
+```
+repos/                # developers: one YAML file per repo
+  nginx.yaml
+  python.yaml
+  go-fips.yaml
+  schema.json
+main.tf               # platform team: loads repos/ and calls the submodule
+modules/image-repo/   # platform team: one repo and its overlays
 ```
 
-Edit `local.repos` to add, remove or change repos.
+## Adding or customizing an image
 
-The provider's `chainguard_image_repo` has no overlay argument, so for each
-overlay that is set the submodule creates a `chainguard_image_overlay` and a
-`chainguard_image_overlay_binding`. `overlay` is named after the repo and
-bound to all tags; `dev_overlay` is named `<repo>-dev` and bound to the `DEV`
-variant. On `-dev` tags the dev overlay layers on top of `overlay`.
+Add a file to `repos/` named after the repo. An empty file syncs the catalog
+image of the same name:
 
-## Overlay fields
+```yaml
+# repos/nginx.yaml
+# yaml-language-server: $schema=./schema.json
+```
+
+Set `source` to sync a different catalog image, and `overlay` or
+`dev_overlay` to customize it:
+
+```yaml
+# repos/python.yaml
+# yaml-language-server: $schema=./schema.json
+overlay:              # every tag
+  packages: [curl, jq]
+dev_overlay:          # "-dev" tags only, on top of overlay
+  packages: [strace, gdb]
+```
 
 Each overlay sets at least one of:
 
@@ -59,16 +46,38 @@ Each overlay sets at least one of:
 | `run_as` | User the image runs as |
 | `certificates` | Map of certificate name to PEM content |
 
-An overlay that only sets `packages` uses the provider's `packages` argument;
-anything else is sent as a JSON `config`.
+The `yaml-language-server` comment points editors with YAML language support
+at `schema.json`, so fields autocomplete and typos are flagged as you type.
+Unknown keys also fail `terraform plan`, because Terraform would otherwise
+drop them silently.
 
-## Usage
+## Workflow
+
+Developers change files in `repos/` through pull requests. CI runs
+`terraform plan` on the pull request and `terraform apply` on merge, so
+developers need no Chainguard credentials or local Terraform. A CODEOWNERS
+entry per file or team keeps `main.tf` and `modules/` with the platform team.
+
+To run it by hand:
 
 ```bash
 chainctl auth login
 terraform init
 terraform apply -var organization=example.com
 ```
+
+## How it works
+
+`main.tf` reads every `repos/*.yaml`, uses the filename as the repo name and
+calls `modules/image-repo` for each. The submodule creates a
+`chainguard_image_repo` that syncs from `source`. The provider's repo resource
+has no overlay argument, so each overlay that is set becomes a
+`chainguard_image_overlay` and a `chainguard_image_overlay_binding`:
+`overlay` is named after the repo and bound to all tags, `dev_overlay` is
+named `<repo>-dev` and bound to the `DEV` variant.
+
+An overlay that only sets `packages` uses the provider's `packages` argument;
+anything else is sent as a JSON `config`.
 
 ## Testing
 
@@ -82,8 +91,9 @@ terraform test
 
 ## Known gaps
 
-- Deleting a `chainguard_image_repo` is a no-op in the provider. Removing a
-  repo destroys its overlays and bindings but leaves the repo; delete it with
+- Deleting a `chainguard_image_repo` is a no-op in the provider. Deleting a
+  file from `repos/` destroys the repo's overlays and bindings but leaves the
+  repo; delete it with
   `chainctl images repos delete <repo> --parent <organization>`.
 - `active_tags`, `bundles`, `tier`, `readme` and `description` are ignored
   after creation because the catalog sync manages them.
