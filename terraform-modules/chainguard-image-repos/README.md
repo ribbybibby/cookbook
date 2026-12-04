@@ -21,14 +21,23 @@ module "python" {
 }
 ```
 
-The top-level module takes a map of repos and calls the submodule for each,
-so the same configuration can live in a data file:
+The top-level module takes a list of repos and calls the submodule for each:
 
-```yaml
-python:
-  source: python
-  custom_overlay:
-    packages: [curl, jq]
+```hcl
+module "image_repos" {
+  source = "./"
+
+  parent_id = data.chainguard_group.org.id
+
+  repos = [
+    { name = "nginx", source = "nginx" },
+    {
+      name           = "python"
+      source         = "python"
+      custom_overlay = { packages = ["curl", "jq"] }
+    },
+  ]
+}
 ```
 
 The provider's `chainguard_image_repo` has no overlay argument, so when
@@ -54,7 +63,7 @@ anything else is sent as a JSON `config`.
 ## Examples
 
 - `examples/modules` calls the submodule once per repo.
-- `examples/yaml` loads a map from `repos.yaml` into the top-level module.
+- `examples/list` passes a list of repos to the top-level module.
 
 ```bash
 chainctl auth login
@@ -96,7 +105,7 @@ Top-level module:
 | Variable | Description |
 |---|---|
 | `parent_id` | UIDP of the organization |
-| `repos` | Map of repo name to `{ source, custom_overlay }` |
+| `repos` | List of `{ name, source, custom_overlay }`; names must be unique |
 
 ## Outputs
 

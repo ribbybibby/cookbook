@@ -4,11 +4,10 @@ variable "parent_id" {
 }
 
 variable "repos" {
-  description = "Image repos keyed by repo name, each with a catalog source and an optional custom_overlay applied to every tag. Overlay fields and validation are those of modules/image-repo."
+  description = "Image repos, each with a name, a catalog source and an optional custom_overlay applied to every tag. Overlay fields and validation are those of modules/image-repo."
 
-  # Typed rather than any so that repos with differently shaped overlays
-  # still unify into one map.
-  type = map(object({
+  type = list(object({
+    name   = string
     source = string
     custom_overlay = optional(object({
       packages     = optional(list(string), [])
@@ -18,4 +17,9 @@ variable "repos" {
       certificates = optional(map(string), {})
     }))
   }))
+
+  validation {
+    condition     = length(distinct(var.repos[*].name)) == length(var.repos)
+    error_message = "Repo names must be unique."
+  }
 }

@@ -1,6 +1,6 @@
 module "repo" {
   source   = "./modules/image-repo"
-  for_each = var.repos
+  for_each = { for r in var.repos : r.name => r }
 
   parent_id      = var.parent_id
   name           = each.key

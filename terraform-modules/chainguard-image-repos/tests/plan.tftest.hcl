@@ -12,11 +12,15 @@ variables {
   parent_id = "0123456789abcdef0123456789abcdef01234567"
 }
 
-run "root_from_yaml" {
+run "root_list" {
   command = apply
 
   variables {
-    repos = yamldecode(file("examples/yaml/repos.yaml"))
+    repos = [
+      { name = "nginx", source = "nginx" },
+      { name = "python", source = "python", custom_overlay = { packages = ["curl", "jq"] } },
+      { name = "go-fips", source = "go-fips", custom_overlay = { packages = ["git"], environment = { TZ = "UTC" } } },
+    ]
   }
 
   assert {
@@ -27,6 +31,19 @@ run "root_from_yaml" {
     condition     = keys(output.overlay_ids) == ["go-fips", "python"]
     error_message = "unexpected overlays: ${jsonencode(keys(output.overlay_ids))}"
   }
+}
+
+run "rejects_duplicate_names" {
+  command = plan
+
+  variables {
+    repos = [
+      { name = "python", source = "python" },
+      { name = "python", source = "python-fips" },
+    ]
+  }
+
+  expect_failures = [var.repos]
 }
 
 run "packages_overlay" {
