@@ -6,9 +6,11 @@ writing any.
 
 ```
 repos/                # developers: one YAML file per repo
-  nginx.yaml
-  python.yaml
   go-fips.yaml
+  nginx.yaml
+  nginx-internal.yaml # source: nginx
+  python.yaml
+  python-ci.yaml      # source: python
   schema.json
 main.tf               # platform team: loads repos/ and calls the submodule
 modules/image-repo/   # platform team: one repo and its overlays
@@ -24,8 +26,7 @@ image of the same name:
 # yaml-language-server: $schema=./schema.json
 ```
 
-Set `source` to sync a different catalog image, and `overlay` or
-`dev_overlay` to customize it:
+Set `overlay` or `dev_overlay` to customize it:
 
 ```yaml
 # repos/python.yaml
@@ -34,6 +35,17 @@ overlay:              # every tag
   packages: [curl, jq]
 dev_overlay:          # "-dev" tags only, on top of overlay
   packages: [strace, gdb]
+```
+
+Set `source` when the repo name differs from the catalog image, for example
+to keep several differently customized repos built from the same image:
+
+```yaml
+# repos/python-ci.yaml
+# yaml-language-server: $schema=./schema.json
+source: python
+overlay:
+  packages: [git, make, build-base]
 ```
 
 Each overlay sets at least one of:

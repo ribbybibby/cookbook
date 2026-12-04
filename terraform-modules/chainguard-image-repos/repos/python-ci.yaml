@@ -1,0 +1,4 @@
+# yaml-language-server: $schema=./schema.json
+source: python
+overlay:
+  packages: [git, make, build-base]
