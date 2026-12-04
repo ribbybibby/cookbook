@@ -4,6 +4,11 @@ output "id" {
 }
 
 output "overlay_id" {
-  description = "UIDP of the repo's overlay, or null if custom_overlay is unset."
-  value       = one(chainguard_image_overlay.this[*].id)
+  description = "UIDP of the overlay applied to every tag, or null if overlay is unset."
+  value       = try(chainguard_image_overlay.this["all"].id, null)
+}
+
+output "dev_overlay_id" {
+  description = "UIDP of the overlay applied to \"-dev\" tags, or null if dev_overlay is unset."
+  value       = try(chainguard_image_overlay.this["dev"].id, null)
 }

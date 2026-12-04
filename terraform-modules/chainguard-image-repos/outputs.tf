@@ -4,6 +4,11 @@ output "repo_ids" {
 }
 
 output "overlay_ids" {
-  description = "Overlay UIDPs, keyed by repo name, for repos with a custom_overlay."
+  description = "Overlay UIDPs, keyed by repo name, for repos with an overlay."
   value       = { for k, r in module.repo : k => r.overlay_id if r.overlay_id != null }
+}
+
+output "dev_overlay_ids" {
+  description = "Dev overlay UIDPs, keyed by repo name, for repos with a dev_overlay."
+  value       = { for k, r in module.repo : k => r.dev_overlay_id if r.dev_overlay_id != null }
 }

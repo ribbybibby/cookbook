@@ -11,14 +11,17 @@ locals {
     {
       name   = "python"
       source = "python"
-      custom_overlay = {
+      overlay = {
         packages = ["curl", "jq"]
+      }
+      dev_overlay = {
+        packages = ["strace", "gdb"]
       }
     },
     {
       name   = "go-fips"
       source = "go-fips"
-      custom_overlay = {
+      overlay = {
         packages    = ["git"]
         environment = { TZ = "UTC" }
         annotations = { "com.example/team" = "platform" }
@@ -34,5 +37,6 @@ module "repo" {
   parent_id      = data.chainguard_group.org.id
   name           = each.value.name
   catalog_source = each.value.source
-  custom_overlay = lookup(each.value, "custom_overlay", null)
+  overlay        = lookup(each.value, "overlay", null)
+  dev_overlay    = lookup(each.value, "dev_overlay", null)
 }

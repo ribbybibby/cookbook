@@ -1,8 +1,15 @@
 locals {
-  overlay = var.custom_overlay
-  packages_only = local.overlay == null ? false : (
-    length(local.overlay.environment) + length(local.overlay.annotations) + length(local.overlay.certificates) == 0 && local.overlay.run_as == null
-  )
+  overlays = {
+    for k, o in {
+      all = { name = var.name, config = var.overlay }
+      dev = { name = "${var.name}-dev", config = var.dev_overlay }
+    } : k => o if o.config != null
+  }
+
+  packages_only = {
+    for k, o in local.overlays :
+    k => length(o.config.environment) + length(o.config.annotations) + length(o.config.certificates) == 0 && o.config.run_as == null
+  }
 }
 
 resource "chainguard_image_repo" "this" {
@@ -28,33 +35,35 @@ resource "chainguard_image_repo" "this" {
 # The provider's repo resource has no overlay argument; an overlay is a
 # separate resource bound to the repo.
 resource "chainguard_image_overlay" "this" {
-  count = local.overlay == null ? 0 : 1
+  for_each = local.overlays
 
   parent_id = var.parent_id
-  name      = var.name
+  name      = each.value.name
 
   # The provider accepts exactly one of packages or config.
-  packages = local.packages_only ? local.overlay.packages : null
-  config = local.packages_only ? null : jsonencode({
+  packages = local.packages_only[each.key] ? each.value.config.packages : null
+  config = local.packages_only[each.key] ? null : jsonencode({
     for k, v in {
-      contents    = length(local.overlay.packages) > 0 ? { packages = local.overlay.packages } : null
-      environment = length(local.overlay.environment) > 0 ? local.overlay.environment : null
-      annotations = length(local.overlay.annotations) > 0 ? local.overlay.annotations : null
-      accounts    = local.overlay.run_as != null ? { run_as = local.overlay.run_as } : null
-      certificates = length(local.overlay.certificates) > 0 ? {
-        additional = [for n, pem in local.overlay.certificates : { name = n, content = pem }]
+      contents    = length(each.value.config.packages) > 0 ? { packages = each.value.config.packages } : null
+      environment = length(each.value.config.environment) > 0 ? each.value.config.environment : null
+      annotations = length(each.value.config.annotations) > 0 ? each.value.config.annotations : null
+      accounts    = each.value.config.run_as != null ? { run_as = each.value.config.run_as } : null
+      certificates = length(each.value.config.certificates) > 0 ? {
+        additional = [for n, pem in each.value.config.certificates : { name = n, content = pem }]
       } : null
     } : k => v if v != null
   })
 }
 
+# On "-dev" tags the VARIANT binding layers on top of the ALL binding.
 resource "chainguard_image_overlay_binding" "this" {
-  count = local.overlay == null ? 0 : 1
+  for_each = local.overlays
 
   repo_id    = chainguard_image_repo.this.id
-  overlay_id = chainguard_image_overlay.this[0].id
+  overlay_id = chainguard_image_overlay.this[each.key].id
 
   tag_selector {
-    kind = "ALL"
+    kind         = each.key == "dev" ? "VARIANT" : "ALL"
+    variant_type = each.key == "dev" ? "DEV" : null
   }
 }
