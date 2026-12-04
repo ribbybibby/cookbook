@@ -5,5 +5,5 @@ module "repo" {
   parent_id      = var.parent_id
   name           = each.key
   catalog_source = each.value.source
-  overlays       = each.value.overlays
+  custom_overlay = each.value.custom_overlay
 }

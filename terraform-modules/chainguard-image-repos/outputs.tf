@@ -4,8 +4,6 @@ output "repo_ids" {
 }
 
 output "overlay_ids" {
-  description = "Overlay UIDPs, keyed by \"<repo>/<overlay>\"."
-  value = merge([
-    for repo, r in module.repo : { for name, id in r.overlay_ids : "${repo}/${name}" => id }
-  ]...)
+  description = "Overlay UIDPs, keyed by repo name, for repos with a custom_overlay."
+  value       = { for k, r in module.repo : k => r.overlay_id if r.overlay_id != null }
 }

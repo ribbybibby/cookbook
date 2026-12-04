@@ -4,20 +4,18 @@ variable "parent_id" {
 }
 
 variable "repos" {
-  description = "Image repos keyed by repo name, each with a catalog source and optional overlays. Overlay fields and validation are those of modules/image-repo."
+  description = "Image repos keyed by repo name, each with a catalog source and an optional custom_overlay applied to every tag. Overlay fields and validation are those of modules/image-repo."
 
   # Typed rather than any so that repos with differently shaped overlays
   # still unify into one map.
   type = map(object({
     source = string
-    overlays = optional(map(object({
+    custom_overlay = optional(object({
       packages     = optional(list(string), [])
       environment  = optional(map(string), {})
       annotations  = optional(map(string), {})
       run_as       = optional(string)
       certificates = optional(map(string), {})
-      tags         = optional(list(string))
-      variant      = optional(string)
-    })), {})
+    }))
   }))
 }

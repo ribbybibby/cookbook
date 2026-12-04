@@ -30,24 +30,8 @@ module "python" {
   name           = "python"
   catalog_source = "python"
 
-  overlays = {
-    # No tags or variant: applies to every tag.
-    tools = {
-      packages = ["curl", "jq"]
-    }
-
-    # Only the "-dev" tags.
-    debug = {
-      variant  = "DEV"
-      packages = ["strace", "gdb"]
-    }
-
-    # Only these two tags, and a config overlay rather than just packages.
-    corp = {
-      tags        = ["3.13", "3.13-dev"]
-      environment = { TZ = "UTC" }
-      annotations = { "com.example/team" = "platform" }
-    }
+  custom_overlay = {
+    packages = ["curl", "jq"]
   }
 }
 
@@ -58,9 +42,9 @@ module "go_fips" {
   name           = "go-fips"
   catalog_source = "go-fips"
 
-  overlays = {
-    git = {
-      packages = ["git"]
-    }
+  custom_overlay = {
+    packages    = ["git"]
+    environment = { TZ = "UTC" }
+    annotations = { "com.example/team" = "platform" }
   }
 }

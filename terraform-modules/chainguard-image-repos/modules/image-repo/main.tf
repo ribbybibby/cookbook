@@ -1,3 +1,10 @@
+locals {
+  overlay = var.custom_overlay
+  packages_only = local.overlay == null ? false : (
+    length(local.overlay.environment) + length(local.overlay.annotations) + length(local.overlay.certificates) == 0 && local.overlay.run_as == null
+  )
+}
+
 resource "chainguard_image_repo" "this" {
   parent_id = var.parent_id
   name      = var.name
@@ -18,45 +25,36 @@ resource "chainguard_image_repo" "this" {
   }
 }
 
-# One overlay per entry rather than shared ones, because an overlay can be
-# bound to a given repo only once.
+# The provider's repo resource has no overlay argument; an overlay is a
+# separate resource bound to the repo.
 resource "chainguard_image_overlay" "this" {
-  for_each = var.overlays
+  count = local.overlay == null ? 0 : 1
 
   parent_id = var.parent_id
-  name      = "${var.name}-${each.key}"
+  name      = var.name
 
   # The provider accepts exactly one of packages or config.
-  packages = local.packages_only[each.key] ? each.value.packages : null
-  config = local.packages_only[each.key] ? null : jsonencode({
+  packages = local.packages_only ? local.overlay.packages : null
+  config = local.packages_only ? null : jsonencode({
     for k, v in {
-      contents    = length(each.value.packages) > 0 ? { packages = each.value.packages } : null
-      environment = length(each.value.environment) > 0 ? each.value.environment : null
-      annotations = length(each.value.annotations) > 0 ? each.value.annotations : null
-      accounts    = each.value.run_as != null ? { run_as = each.value.run_as } : null
-      certificates = length(each.value.certificates) > 0 ? {
-        additional = [for n, pem in each.value.certificates : { name = n, content = pem }]
+      contents    = length(local.overlay.packages) > 0 ? { packages = local.overlay.packages } : null
+      environment = length(local.overlay.environment) > 0 ? local.overlay.environment : null
+      annotations = length(local.overlay.annotations) > 0 ? local.overlay.annotations : null
+      accounts    = local.overlay.run_as != null ? { run_as = local.overlay.run_as } : null
+      certificates = length(local.overlay.certificates) > 0 ? {
+        additional = [for n, pem in local.overlay.certificates : { name = n, content = pem }]
       } : null
     } : k => v if v != null
   })
 }
 
 resource "chainguard_image_overlay_binding" "this" {
-  for_each = var.overlays
+  count = local.overlay == null ? 0 : 1
 
   repo_id    = chainguard_image_repo.this.id
-  overlay_id = chainguard_image_overlay.this[each.key].id
+  overlay_id = chainguard_image_overlay.this[0].id
 
   tag_selector {
-    kind         = each.value.tags != null ? "EXACT" : each.value.variant != null ? "VARIANT" : "ALL"
-    tags         = each.value.tags
-    variant_type = each.value.variant
-  }
-}
-
-locals {
-  packages_only = {
-    for k, o in var.overlays :
-    k => length(o.environment) + length(o.annotations) + length(o.certificates) == 0 && o.run_as == null
+    kind = "ALL"
   }
 }

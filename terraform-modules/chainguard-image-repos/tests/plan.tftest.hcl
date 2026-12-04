@@ -24,12 +24,12 @@ run "root_from_yaml" {
     error_message = "unexpected repos: ${jsonencode(keys(output.repo_ids))}"
   }
   assert {
-    condition     = keys(output.overlay_ids) == ["go-fips/git", "python/corp", "python/debug", "python/tools"]
+    condition     = keys(output.overlay_ids) == ["go-fips", "python"]
     error_message = "unexpected overlays: ${jsonencode(keys(output.overlay_ids))}"
   }
 }
 
-run "submodule" {
+run "packages_overlay" {
   command = plan
 
   module {
@@ -39,11 +39,7 @@ run "submodule" {
   variables {
     name           = "python"
     catalog_source = "python"
-    overlays = {
-      tools = { packages = ["curl", "jq"] }
-      debug = { variant = "DEV", packages = ["strace", "gdb"] }
-      corp  = { tags = ["3.13"], environment = { TZ = "UTC" } }
-    }
+    custom_overlay = { packages = ["curl", "jq"] }
   }
 
   assert {
@@ -51,20 +47,35 @@ run "submodule" {
     error_message = "wrong source"
   }
   assert {
-    condition     = chainguard_image_overlay.this["tools"].name == "python-tools" && chainguard_image_overlay.this["tools"].packages == tolist(["curl", "jq"]) && chainguard_image_overlay.this["tools"].config == null
+    condition     = chainguard_image_overlay.this[0].name == "python" && chainguard_image_overlay.this[0].packages == tolist(["curl", "jq"]) && chainguard_image_overlay.this[0].config == null
     error_message = "packages-only overlay wrong"
   }
   assert {
-    condition     = jsondecode(chainguard_image_overlay.this["corp"].config) == { environment = { TZ = "UTC" } }
-    error_message = "config overlay wrong: ${chainguard_image_overlay.this["corp"].config}"
-  }
-  assert {
-    condition     = chainguard_image_overlay_binding.this["tools"].tag_selector.kind == "ALL" && chainguard_image_overlay_binding.this["debug"].tag_selector.kind == "VARIANT" && chainguard_image_overlay_binding.this["corp"].tag_selector.kind == "EXACT"
-    error_message = "selector kinds wrong"
+    condition     = chainguard_image_overlay_binding.this[0].tag_selector.kind == "ALL"
+    error_message = "binding should apply to all tags"
   }
 }
 
-run "submodule_no_overlays" {
+run "config_overlay" {
+  command = plan
+
+  module {
+    source = "./modules/image-repo"
+  }
+
+  variables {
+    name           = "go-fips"
+    catalog_source = "go-fips"
+    custom_overlay = { packages = ["git"], environment = { TZ = "UTC" } }
+  }
+
+  assert {
+    condition     = chainguard_image_overlay.this[0].packages == null && jsondecode(chainguard_image_overlay.this[0].config) == { contents = { packages = ["git"] }, environment = { TZ = "UTC" } }
+    error_message = "config overlay wrong: ${chainguard_image_overlay.this[0].config}"
+  }
+}
+
+run "no_overlay" {
   command = plan
 
   module {
@@ -77,25 +88,9 @@ run "submodule_no_overlays" {
   }
 
   assert {
-    condition     = length(chainguard_image_overlay.this) == 0
-    error_message = "expected no overlays"
+    condition     = length(chainguard_image_overlay.this) == 0 && length(chainguard_image_overlay_binding.this) == 0
+    error_message = "expected no overlay"
   }
-}
-
-run "rejects_tags_and_variant" {
-  command = plan
-
-  module {
-    source = "./modules/image-repo"
-  }
-
-  variables {
-    name           = "p"
-    catalog_source = "python"
-    overlays       = { x = { packages = ["a"], tags = ["t"], variant = "DEV" } }
-  }
-
-  expect_failures = [var.overlays]
 }
 
 run "rejects_empty_overlay" {
@@ -108,8 +103,8 @@ run "rejects_empty_overlay" {
   variables {
     name           = "p"
     catalog_source = "python"
-    overlays       = { x = { tags = ["t"] } }
+    custom_overlay = {}
   }
 
-  expect_failures = [var.overlays]
+  expect_failures = [var.custom_overlay]
 }
