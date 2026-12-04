@@ -8,42 +8,10 @@ mock_provider "chainguard" {
   }
 }
 
+# The root's chainguard_group lookup can't be mocked (its id isn't computed),
+# so these run against the submodule.
 variables {
   parent_id = "0123456789abcdef0123456789abcdef01234567"
-}
-
-run "root_list" {
-  command = apply
-
-  variables {
-    repos = [
-      { name = "nginx", source = "nginx" },
-      { name = "python", source = "python", custom_overlay = { packages = ["curl", "jq"] } },
-      { name = "go-fips", source = "go-fips", custom_overlay = { packages = ["git"], environment = { TZ = "UTC" } } },
-    ]
-  }
-
-  assert {
-    condition     = keys(output.repo_ids) == ["go-fips", "nginx", "python"]
-    error_message = "unexpected repos: ${jsonencode(keys(output.repo_ids))}"
-  }
-  assert {
-    condition     = keys(output.overlay_ids) == ["go-fips", "python"]
-    error_message = "unexpected overlays: ${jsonencode(keys(output.overlay_ids))}"
-  }
-}
-
-run "rejects_duplicate_names" {
-  command = plan
-
-  variables {
-    repos = [
-      { name = "python", source = "python" },
-      { name = "python", source = "python-fips" },
-    ]
-  }
-
-  expect_failures = [var.repos]
 }
 
 run "packages_overlay" {
