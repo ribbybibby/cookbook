@@ -7,9 +7,9 @@ writing any.
 ```
 repos/                # developers: one YAML file per repo
   go-fips.yaml
-  nginx.yaml
+  haproxy.yaml
   nginx-internal.yaml # source: nginx
-  python.yaml
+  perl.yaml
   python-ci.yaml      # source: python
   schema.json
 main.tf               # platform team: loads repos/ and calls the submodule
@@ -22,14 +22,14 @@ Add a file to `repos/` named after the repo. An empty file syncs the catalog
 image of the same name:
 
 ```yaml
-# repos/nginx.yaml
+# repos/haproxy.yaml
 # yaml-language-server: $schema=./schema.json
 ```
 
 Set `overlay` or `dev_overlay` to customize it:
 
 ```yaml
-# repos/python.yaml
+# repos/perl.yaml
 # yaml-language-server: $schema=./schema.json
 overlay:              # every tag
   packages: [curl, jq]
