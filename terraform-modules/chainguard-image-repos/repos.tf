@@ -5,14 +5,8 @@ locals {
   # catalog image of the same name", but yamldecode rejects it, hence the regex.
   repo_files = {
     for f in fileset("${path.module}/repos", "**/*.yaml") :
-    trimsuffix(f, ".yaml") => file("${path.module}/repos/${f}") if f != "_overlays.yaml"
+    trimsuffix(f, ".yaml") => file("${path.module}/repos/${f}")
   }
-
-  # repos/_overlays.yaml holds an overlay and dev_overlay merged into every
-  # repo's own, so they apply to every repo managed here and no others.
-  root_overlays_file    = "${path.module}/repos/_overlays.yaml"
-  root_overlays_content = fileexists(local.root_overlays_file) ? file(local.root_overlays_file) : ""
-  root_overlays         = yamldecode(length(regexall("(?m)^[ \\t]*[^#\\s]", local.root_overlays_content)) == 0 ? "{}" : local.root_overlays_content)
 
   # overlays/<name>.yaml holds a common overlay that repos subscribe to by
   # name with overlays: or dev_overlays:.
@@ -84,11 +78,9 @@ locals {
         [for t, v in try(r.tag_overlays, {}) : { at = "repos/${p}.yaml: tag_overlays.${t}.", value = v }],
       )
     ]),
-    [for o in ["overlay", "dev_overlay"] : { at = "repos/_overlays.yaml: ${o}.", value = local.root_overlays[o] } if contains(keys(local.root_overlays), o)],
     [for n, o in local.common_overlays : { at = "overlays/${n}.yaml: ", value = o }],
   )
   unknown_keys = concat(
-    [for k in keys(local.root_overlays) : "repos/_overlays.yaml: ${k}" if !contains(["overlay", "dev_overlay"], k)],
     flatten([for p, r in local.repos : [for k in keys(r) : "repos/${p}.yaml: ${k}" if !contains(local.repo_keys, k)]]),
     flatten([for b in local.overlay_blocks : [for k in keys(b.value) : "${b.at}${k}" if !contains(local.overlay_keys, k)]]),
     flatten([for b in local.overlay_blocks : [for u, d in try(b.value.users, {}) : [for k in keys(d) : "${b.at}users.${u}.${k}" if !contains(local.user_keys, k)]]]),

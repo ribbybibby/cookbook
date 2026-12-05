@@ -6,7 +6,6 @@ writing any.
 
 ```
 repos/                  # developers: one YAML file per repo
-  _overlays.yaml        # platform team: merged into every repo's overlays
   custom/team/python.yaml
   custom-images/python.yaml
   go-fips.yaml
@@ -94,32 +93,12 @@ It defaults to `charts` and `iamguarded-charts`, which Chainguard uses for
 Helm charts; add your organization's other folders, which
 `chainctl iam folders list <organization>` shows.
 
-## Overlays for every repo
-
-`repos/_overlays.yaml` sets an `overlay` and `dev_overlay` that are merged
-into every repo managed here, and only those:
-
-```yaml
-# repos/_overlays.yaml
-# yaml-language-server: $schema=./_overlays.schema.json
-overlay:
-  annotations:
-    com.example/managed-by: platform-team
-dev_overlay:
-  packages: [strace]
-```
-
-Packages are combined, and a repo's own value wins where both set the same
-environment variable, annotation, certificate or `run_as`. They are merged
-rather than bound separately because two bindings of the same kind on one
-repo are rejected when their overlays conflict. Changing this file replaces
-the overlays of every repo.
-
 ## Common overlays
 
 `overlays/<name>.yaml` holds an overlay that repos subscribe to by name.
 `overlays:` merges them into the repo's `overlay`, and `dev_overlays:` into
-its `dev_overlay`:
+its `dev_overlay`. Nothing applies unless a repo subscribes, so a repo with
+no overlays is the catalog image unchanged.
 
 ```yaml
 # overlays/debug-tools.yaml
@@ -133,10 +112,11 @@ overlay:
   packages: [curl, jq]
 ```
 
-Merging runs in order, later winning: `repos/_overlays.yaml`, then the
-subscribed overlays as listed, then the repo's own `overlay` or
-`dev_overlay`. Changing a common overlay replaces the overlays of every repo
-that subscribes to it.
+Merging runs in order, later winning: the subscribed overlays as listed, then
+the repo's own `overlay` or `dev_overlay`. They are merged rather than bound
+separately because two bindings of the same kind on one repo are rejected when
+their overlays conflict. Changing a common overlay replaces the overlays of
+every repo that subscribes to it.
 
 ## Overlay fields
 
