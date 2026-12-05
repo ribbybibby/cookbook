@@ -15,6 +15,10 @@ repos/                  # developers: one YAML file per repo
   perl.yaml
   python-ci.yaml        # source: python
   schema.json
+overlays/               # platform team: common overlays repos subscribe to
+  corp-env.yaml
+  debug-tools.yaml
+  schema.json
 repos.tf                # platform team: loads and validates repos/
 folders.tf              # platform team: creates folders for directories
 main.tf                 # platform team: calls the submodule per repo
@@ -111,6 +115,29 @@ rather than bound separately because two bindings of the same kind on one
 repo are rejected when their overlays conflict. Changing this file replaces
 the overlays of every repo.
 
+## Common overlays
+
+`overlays/<name>.yaml` holds an overlay that repos subscribe to by name.
+`overlays:` merges them into the repo's `overlay`, and `dev_overlays:` into
+its `dev_overlay`:
+
+```yaml
+# overlays/debug-tools.yaml
+packages: [strace, gdb]
+```
+
+```yaml
+# repos/perl.yaml
+dev_overlays: [debug-tools]
+overlay:
+  packages: [curl, jq]
+```
+
+Merging runs in order, later winning: `repos/_overlays.yaml`, then the
+subscribed overlays as listed, then the repo's own `overlay` or
+`dev_overlay`. Changing a common overlay replaces the overlays of every repo
+that subscribes to it.
+
 ## Overlay fields
 
 Each overlay sets at least one of:
@@ -199,8 +226,8 @@ terraform test
 | `parent_id` | UIDP of the organization or folder that owns the repo and overlays |
 | `name` | Repo name in your registry |
 | `catalog_source` | Catalog image to sync from; `source` is reserved in module blocks |
-| `base_overlay` | Overlay merged into `overlay`; the repo's values win |
-| `base_dev_overlay` | Overlay merged into `dev_overlay` the same way |
+| `base_overlays` | Overlays merged in order into `overlay`; later ones and the repo's win |
+| `base_dev_overlays` | Overlays merged into `dev_overlay` the same way |
 | `overlay` | Overlay applied to every tag; omit for none |
 | `dev_overlay` | Overlay applied to `-dev` tags only; omit for none |
 | `tag_overlays` | Map of exact tag to overlay |

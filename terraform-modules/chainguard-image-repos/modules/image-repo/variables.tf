@@ -13,43 +13,45 @@ variable "catalog_source" {
   type        = string
 }
 
-variable "base_overlay" {
-  description = "Overlay shared by many repos, merged into overlay: packages are combined, and overlay wins where both set the same environment variable, annotation, certificate or run_as."
+variable "base_overlays" {
+  description = "Overlays shared by many repos, merged in order and then into overlay: packages are combined, and later overlays win where several set the same environment variable, annotation, certificate or run_as."
 
-  type = object({
+  type = list(object({
     packages     = optional(list(string), [])
     environment  = optional(map(string), {})
     annotations  = optional(map(string), {})
     run_as       = optional(string)
     certificates = optional(map(string), {}) # name => PEM content
-  })
-  default = null
+  }))
+  default = []
 
   validation {
-    condition = var.base_overlay == null ? true : (
-      length(var.base_overlay.packages) + length(var.base_overlay.environment) + length(var.base_overlay.annotations) + length(var.base_overlay.certificates) > 0 || var.base_overlay.run_as != null
-    )
-    error_message = "base_overlay must set at least one of packages, environment, annotations, run_as or certificates."
+    condition = alltrue([
+      for o in var.base_overlays :
+      length(o.packages) + length(o.environment) + length(o.annotations) + length(o.certificates) > 0 || o.run_as != null
+    ])
+    error_message = "Each base overlay must set at least one of packages, environment, annotations, run_as or certificates."
   }
 }
 
-variable "base_dev_overlay" {
-  description = "Dev overlay shared by many repos, merged into dev_overlay the same way base_overlay is merged into overlay."
+variable "base_dev_overlays" {
+  description = "Dev overlays shared by many repos, merged into dev_overlay the same way base_overlays are merged into overlay."
 
-  type = object({
+  type = list(object({
     packages     = optional(list(string), [])
     environment  = optional(map(string), {})
     annotations  = optional(map(string), {})
     run_as       = optional(string)
     certificates = optional(map(string), {}) # name => PEM content
-  })
-  default = null
+  }))
+  default = []
 
   validation {
-    condition = var.base_dev_overlay == null ? true : (
-      length(var.base_dev_overlay.packages) + length(var.base_dev_overlay.environment) + length(var.base_dev_overlay.annotations) + length(var.base_dev_overlay.certificates) > 0 || var.base_dev_overlay.run_as != null
-    )
-    error_message = "base_dev_overlay must set at least one of packages, environment, annotations, run_as or certificates."
+    condition = alltrue([
+      for o in var.base_dev_overlays :
+      length(o.packages) + length(o.environment) + length(o.annotations) + length(o.certificates) > 0 || o.run_as != null
+    ])
+    error_message = "Each base dev overlay must set at least one of packages, environment, annotations, run_as or certificates."
   }
 }
 

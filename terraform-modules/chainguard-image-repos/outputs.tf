@@ -4,12 +4,17 @@ output "repo_ids" {
 
   precondition {
     condition     = length(local.unknown_keys) == 0
-    error_message = "Unknown keys in repos/: ${join(", ", local.unknown_keys)}. See repos/schema.json."
+    error_message = "Unknown keys: ${join(", ", local.unknown_keys)}. See repos/schema.json."
   }
 
   precondition {
     condition     = length(local.unquoted_tags) == 0
     error_message = "Quote number-like tags in tag_overlays, e.g. \"3.10\": rather than 3.10:, or YAML reads them as numbers. Found, as YAML read them: ${join(", ", local.unquoted_tags)}."
+  }
+
+  precondition {
+    condition     = length(local.bad_subscriptions) == 0
+    error_message = "overlays: and dev_overlays: must list names of files in overlays/: ${join(", ", local.bad_subscriptions)}."
   }
 
   precondition {

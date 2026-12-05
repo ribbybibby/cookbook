@@ -9,6 +9,16 @@
       "description": "Catalog image to sync from. Defaults to the filename.",
       "type": "string"
     },
+    "overlays": {
+      "description": "Names of common overlays in overlays/ to merge into this repo's overlay, in order. Not to be confused with overlay, which is an overlay itself.",
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "dev_overlays": {
+      "description": "Names of common overlays in overlays/ to merge into this repo's dev_overlay, in order.",
+      "type": "array",
+      "items": { "type": "string" }
+    },
     "overlay": {
       "description": "Custom Assembly overlay applied to every tag.",
       "$ref": "#/definitions/overlay"

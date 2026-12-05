@@ -1,15 +1,19 @@
 locals {
   # The base overlays are merged into the repo's own rather than bound
   # separately: bindings of the same kind on one repo must not conflict,
-  # whereas a merge lets the repo override the base field by field.
+  # whereas a merge lets later overlays override earlier ones field by field.
+  chains = {
+    all = concat(var.base_overlays, var.overlay == null ? [] : [var.overlay])
+    dev = concat(var.base_dev_overlays, var.dev_overlay == null ? [] : [var.dev_overlay])
+  }
   layered = {
-    for k, pair in { all = [var.base_overlay, var.overlay], dev = [var.base_dev_overlay, var.dev_overlay] } :
-    k => pair[0] == null && pair[1] == null ? null : {
-      packages     = distinct(concat(try(pair[0].packages, []), try(pair[1].packages, [])))
-      environment  = merge(try(pair[0].environment, {}), try(pair[1].environment, {}))
-      annotations  = merge(try(pair[0].annotations, {}), try(pair[1].annotations, {}))
-      run_as       = try(coalesce(try(pair[1].run_as, null), try(pair[0].run_as, null)), null)
-      certificates = merge(try(pair[0].certificates, {}), try(pair[1].certificates, {}))
+    for k, chain in local.chains :
+    k => length(chain) == 0 ? null : {
+      packages     = distinct(flatten([for o in chain : o.packages]))
+      environment  = merge([for o in chain : o.environment]...)
+      annotations  = merge([for o in chain : o.annotations]...)
+      run_as       = try(reverse([for o in chain : o.run_as if o.run_as != null])[0], null)
+      certificates = merge([for o in chain : o.certificates]...)
     }
   }
 

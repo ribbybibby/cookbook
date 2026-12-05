@@ -58,19 +58,22 @@ run "base_overlays_merge" {
   }
 
   variables {
-    name             = "python"
-    catalog_source   = "python"
-    base_overlay     = { packages = ["curl"], environment = { TZ = "UTC", LANG = "C" }, run_as = "65532" }
-    base_dev_overlay = { packages = ["strace"] }
-    overlay          = { packages = ["jq", "curl"], environment = { TZ = "Europe/London" } }
-    dev_overlay      = { packages = ["strace", "gdb"] }
+    name           = "python"
+    catalog_source = "python"
+    base_overlays = [
+      { packages = ["curl"], environment = { TZ = "UTC", LANG = "C" }, run_as = "65532" },
+      { environment = { LANG = "C.UTF-8", PAGER = "less" }, run_as = "1000" },
+    ]
+    base_dev_overlays = [{ packages = ["strace"] }]
+    overlay           = { packages = ["jq", "curl"], environment = { TZ = "Europe/London" } }
+    dev_overlay       = { packages = ["strace", "gdb"] }
   }
 
   assert {
     condition = jsondecode(chainguard_image_overlay.this["all"].config) == {
       contents    = { packages = ["curl", "jq"] }
-      environment = { LANG = "C", TZ = "Europe/London" }
-      accounts    = { run_as = "65532" }
+      environment = { LANG = "C.UTF-8", PAGER = "less", TZ = "Europe/London" }
+      accounts    = { run_as = "1000" }
     }
     error_message = "merged overlay wrong: ${chainguard_image_overlay.this["all"].config}"
   }
@@ -90,7 +93,7 @@ run "base_overlay_only" {
   variables {
     name           = "nginx"
     catalog_source = "nginx"
-    base_overlay   = { annotations = { "com.example/managed-by" = "platform-team" } }
+    base_overlays  = [{ annotations = { "com.example/managed-by" = "platform-team" } }]
   }
 
   assert {
