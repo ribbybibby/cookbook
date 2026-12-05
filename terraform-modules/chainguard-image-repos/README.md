@@ -87,11 +87,8 @@ Pulls, mirrors and Dockerfiles must include the folder path.
 
 ## Deleting images
 
-The Chainguard Terraform provider doesn't support deleting repos. Its delete
-deliberately fails with "Image repos cannot be deleted through Terraform", so
-that an image, and everything pulling it, can't disappear by accident, and it
-keeps the repo in state until the repo is deleted some other way. Removing an
-image is therefore never a single clean apply.
+The provider doesn't support deleting repos. Deletes fail deliberately with
+an "Image repos cannot be deleted through Terraform" error.
 
 In this module, you remove an image by deleting its file. Renaming or moving
 a file removes the image at the old path too. What happens next depends on
