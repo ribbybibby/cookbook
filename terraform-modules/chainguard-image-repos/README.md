@@ -87,36 +87,49 @@ Pulls, mirrors and Dockerfiles must include the folder path.
 
 ## Deleting images
 
-To remove an image, delete its file. Renaming or moving a file removes the
-image at the old path too.
+The Chainguard Terraform provider doesn't support deleting repos. Its delete
+deliberately fails with "Image repos cannot be deleted through Terraform", so
+that an image, and everything pulling it, can't disappear by accident, and it
+keeps the repo in state until the repo is deleted some other way. Removing an
+image is therefore never a single clean apply.
 
-The Chainguard provider never deletes a repo: on purpose, so that an image
-and everything pulling it can't disappear by accident, its delete fails with
-"Image repos cannot be deleted through Terraform". By default, then, the
-apply after you remove a file fails until you delete the repo yourself:
+In this module, you remove an image by deleting its file. Renaming or moving
+a file removes the image at the old path too. What happens next depends on
+`delete_removed_repos`.
+
+By default it's off, and the apply after you remove a file fails with the
+provider's error until you delete the repo yourself:
 
 ```bash
 chainctl images repos delete <repo> --parent <organization>[/<folder>]
 ```
 
-and apply again. That apply finds the repo gone, and also removes its folder
-if the folder is now empty.
+Then apply again: Terraform finds the repo gone, drops it from state, and
+removes its folder if the folder is now empty.
 
-To have Terraform delete it instead, set `delete_removed_repos`:
+With it on, Terraform deletes the repo for you:
 
 ```bash
 terraform apply -var organization=example.com -var delete_removed_repos=true
 ```
 
-The apply that removes the file then deletes the repo, and its images, with
-`chainctl`, after destroying its overlay bindings. It still ends with the
-provider's error, and the next apply completes the removal, folder
-included. The plan shows the deletion as
-`terraform_data.delete_on_destroy will be destroyed` under the image.
+The apply that removes the file destroys the image's overlay bindings and
+deletes the repo with `chainctl`. The plan shows this as
+`terraform_data.delete_on_destroy will be destroyed` under the image. The
+apply still ends with the provider's error, and the next apply completes the
+removal, folder included.
 
-Wherever Terraform applies needs `chainctl`, authenticated as an identity
-that can delete repos. Turning the setting on or off never deletes anything
-by itself: it only decides what happens when an image is later removed.
+The tradeoffs of turning it on:
+
+- Removing a file deletes the repo and its images, and anything pulling them
+  breaks. That's the accident the provider guards against, so review plans
+  that show `delete_on_destroy` being destroyed.
+- Wherever Terraform applies needs `chainctl`, authenticated as an identity
+  that can delete repos.
+- Removal still takes two applies, the first reporting an error.
+
+Turning the setting on or off never deletes anything by itself; it only
+decides what happens when an image is later removed.
 
 ## Customizing images
 
