@@ -5,15 +5,19 @@ repos in Terraform and lets developers add and customize images without
 writing any.
 
 ```
-repos/                # developers: one YAML file per repo
+repos/                  # developers: one YAML file per repo
+  custom/team/python.yaml
+  custom-images/python.yaml
   go-fips.yaml
   haproxy.yaml
-  nginx-internal.yaml # source: nginx
+  nginx-internal.yaml   # source: nginx
   perl.yaml
-  python-ci.yaml      # source: python
+  python-ci.yaml        # source: python
   schema.json
-main.tf               # platform team: loads repos/ and calls the submodule
-modules/image-repo/   # platform team: one repo and its overlays
+repos.tf                # platform team: loads and validates repos/
+folders.tf              # platform team: creates folders for directories
+main.tf                 # platform team: calls the submodule per repo
+modules/image-repo/     # platform team: one repo and its overlays
 ```
 
 ## Adding or customizing an image
@@ -60,6 +64,33 @@ tag_overlays:
     packages: [py3.13-pip]
 ```
 
+## Folders
+
+Directories under `repos/` become folders in the organization, and a file in
+a directory becomes a repo in that folder:
+
+| File | Repo |
+|---|---|
+| `repos/perl.yaml` | `cgr.dev/<organization>/perl` |
+| `repos/custom-images/python.yaml` | `cgr.dev/<organization>/custom-images/python` |
+| `repos/custom/team/python.yaml` | `cgr.dev/<organization>/custom/team/python` |
+
+Folders scope access: a pull token or role-binding created at a folder covers
+that folder and those inside it, and nothing above or beside it. Pulls,
+mirrors and Dockerfiles must include the folder path.
+
+Repos can be nested at most three folders deep. Repo and folder names are
+lowercase letters and digits separated by single `.`, `_` or `-`.
+
+Terraform creates every folder it finds and can't adopt one that already
+exists, so `var.reserved_folders` lists top-level folders that exist outside
+this configuration and `terraform plan` rejects directories with those names.
+It defaults to `charts` and `iamguarded-charts`, which Chainguard uses for
+Helm charts; add your organization's other folders, which
+`chainctl iam folders list <organization>` shows.
+
+## Overlay fields
+
 Each overlay sets at least one of:
 
 | Field | Description |
@@ -92,8 +123,12 @@ terraform apply -var organization=example.com
 
 ## How it works
 
-`main.tf` reads every `repos/*.yaml`, uses the filename as the repo name and
-calls `modules/image-repo` for each. The submodule creates a
+`repos.tf` reads every `repos/**/*.yaml`, using the filename as the repo name
+and the directory as its folder. `folders.tf` creates each folder as a
+`chainguard_group`, one resource per level because Terraform can't nest a
+`for_each` resource under its own instances. `main.tf` calls
+`modules/image-repo` for each repo with its folder, or the organization, as
+the parent. The submodule creates a
 `chainguard_image_repo` that syncs from `source`. The provider's repo resource
 has no overlay argument, so each overlay that is set becomes a
 `chainguard_image_overlay` and a `chainguard_image_overlay_binding`:
@@ -104,9 +139,10 @@ has no overlay argument, so each overlay that is set becomes a
 | `dev_overlay` | `<repo> dev` | the `DEV` variant |
 | `tag_overlays` | `<repo> tag <tag>` | that exact tag |
 
-Where several match a tag they layer in that order. Overlay names must be
-unique in the organization; repo names are OCI names and never contain a
-space, so the dev and tag overlay names can't collide with another repo's.
+Where several match a tag they layer in that order. Overlays belong to the
+repo's folder, and their names must be unique there; repo names are OCI names
+and never contain a space, so the dev and tag overlay names can't collide
+with another repo's.
 Overlay names are lowercase, so tags differing only by case are rejected.
 
 An overlay that only sets `packages` uses the provider's `packages` argument;
@@ -127,7 +163,10 @@ terraform test
 - Deleting a `chainguard_image_repo` is a no-op in the provider. Deleting a
   file from `repos/` destroys the repo's overlays and bindings but leaves the
   repo; delete it with
-  `chainctl images repos delete <repo> --parent <organization>`.
+  `chainctl images repos delete <repo> --parent <organization>/<folder>`.
+- A folder can't be deleted while it contains repos, so removing a
+  directory's last file fails to destroy the folder until its repos are
+  deleted as above.
 - `active_tags`, `bundles`, `tier`, `readme` and `description` are ignored
   after creation because the catalog sync manages them.
 
@@ -135,7 +174,7 @@ terraform test
 
 | Variable | Description |
 |---|---|
-| `parent_id` | UIDP of the organization that owns the repo and overlays |
+| `parent_id` | UIDP of the organization or folder that owns the repo and overlays |
 | `name` | Repo name in your registry |
 | `catalog_source` | Catalog image to sync from; `source` is reserved in module blocks |
 | `overlay` | Overlay applied to every tag; omit for none |

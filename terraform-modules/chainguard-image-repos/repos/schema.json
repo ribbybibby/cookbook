@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Chainguard image repo",
-  "description": "One file per repo in repos/. The filename is the repo name.",
+  "description": "One file per repo in repos/. The filename is the repo name and its directory is the folder.",
   "type": ["object", "null"],
   "additionalProperties": false,
   "properties": {

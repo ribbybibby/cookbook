@@ -1,0 +1,6 @@
+# yaml-language-server: $schema=../../schema.json
+overlay:
+  environment:
+    TZ: UTC
+dev_overlay:
+  packages: [strace]
