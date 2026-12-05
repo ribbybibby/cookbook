@@ -75,33 +75,63 @@ locals {
   # rejects a binding that sets a key another sets to a different value, and
   # doesn't say which run_as wins. members holds, per repo and selector, every
   # overlay that will be bound, so these checks run at plan time.
+  #
+  # Every overlay that can be bound, keyed by where it's defined, with the
+  # API's named lists turned into maps keyed by name so all keyed fields can
+  # be compared the same way.
+  overlay_sources = merge(
+    { for n, o in local.common_overlays : "overlays/${n}.yaml" => o },
+    merge([
+      for p, r in local.repos : {
+        for k, v in {
+          "repos/${p}.yaml overlay"     = try(r.overlay, null)
+          "repos/${p}.yaml dev_overlay" = try(r.dev_overlay, null)
+        } : k => v if v != null
+      }
+    ]...),
+  )
+  normalized = {
+    for at, x in local.overlay_sources : at => {
+      packages             = try(x.contents.packages, [])
+      runtime_repositories = try(x.contents.runtime_repositories, [])
+      providers            = try(x.certificates.providers, [])
+      run_as               = try(x.accounts.run_as, null)
+      keyed = {
+        environment                = { for k, v in try(x.environment, {}) : k => jsonencode(v) }
+        annotations                = { for k, v in try(x.annotations, {}) : k => jsonencode(v) }
+        "contents.runtime_keyring" = { for e in try(x.contents.runtime_keyring, []) : try(e.name, "") => jsonencode(e)... }
+        "accounts.users"           = { for e in try(x.accounts.users, []) : try(e.username, "") => jsonencode(e)... }
+        "accounts.groups"          = { for e in try(x.accounts.groups, []) : try(e.groupname, "") => jsonencode(e)... }
+        "certificates.additional"  = { for e in try(x.certificates.additional, []) : try(e.name, "") => jsonencode(e)... }
+      }
+    }
+  }
   members = {
     for p, r in local.repos : p => {
       overlay = concat(
-        [for n in distinct(local.subscriptions[p].overlays) : { at = "overlays/${n}.yaml", o = local.common_overlays[n] } if contains(keys(local.common_overlays), n)],
-        can(r.overlay) ? [{ at = "repos/${p}.yaml", o = r.overlay }] : [],
+        [for n in distinct(local.subscriptions[p].overlays) : "overlays/${n}.yaml" if contains(keys(local.common_overlays), n)],
+        can(r.overlay) ? ["repos/${p}.yaml overlay"] : [],
       )
       dev_overlay = concat(
-        [for n in distinct(local.subscriptions[p].dev_overlays) : { at = "overlays/${n}.yaml", o = local.common_overlays[n] } if contains(keys(local.common_overlays), n)],
-        can(r.dev_overlay) ? [{ at = "repos/${p}.yaml", o = r.dev_overlay }] : [],
+        [for n in distinct(local.subscriptions[p].dev_overlays) : "overlays/${n}.yaml" if contains(keys(local.common_overlays), n)],
+        can(r.dev_overlay) ? ["repos/${p}.yaml dev_overlay"] : [],
       )
     }
   }
-  keyed_fields = ["environment", "annotations", "certificates", "runtime_keyring", "users", "groups"]
   conflicts = flatten([
     for p, sel in local.members : [
       for kind, m in sel : concat(
         flatten([
-          for f in local.keyed_fields : [
-            for key in distinct(flatten([for x in m : keys(try(x.o[f], {}))])) :
-            "repos/${p}.yaml ${kind}: ${f}.${key} differs between ${join(" and ", [for x in m : x.at if can(x.o[f][key])])}"
-            if length(distinct([for x in m : jsonencode(x.o[f][key]) if can(x.o[f][key])])) > 1
+          for f in keys(local.normalized[m[0]].keyed) : [
+            for key in distinct(flatten([for at in m : keys(local.normalized[at].keyed[f])])) :
+            "repos/${p}.yaml ${kind}: ${f} ${key} differs between ${join(" and ", [for at in m : at if contains(keys(local.normalized[at].keyed[f]), key)])}"
+            if length(distinct([for at in m : jsonencode(local.normalized[at].keyed[f][key]) if contains(keys(local.normalized[at].keyed[f]), key)])) > 1
           ]
         ]),
-        length(distinct([for x in m : x.o.run_as if try(x.o.run_as, null) != null])) > 1 ? [
-          "repos/${p}.yaml ${kind}: run_as differs between ${join(" and ", [for x in m : x.at if try(x.o.run_as, null) != null])}"
+        length(distinct([for at in m : local.normalized[at].run_as if local.normalized[at].run_as != null])) > 1 ? [
+          "repos/${p}.yaml ${kind}: accounts.run_as differs between ${join(" and ", [for at in m : at if local.normalized[at].run_as != null])}"
         ] : [],
-      )
+      ) if length(m) > 1
     ]
   ])
 
@@ -110,13 +140,13 @@ locals {
   effective = {
     for p, sel in local.members : p => {
       for kind, m in sel : kind => {
-        packages             = distinct(flatten([for x in m : try(x.o.packages, [])]))
-        runtime_repositories = distinct(flatten([for x in m : try(x.o.runtime_repositories, [])]))
-        environment          = merge([for x in m : try(x.o.environment, {})]...)
-        annotations          = merge([for x in m : try(x.o.annotations, {})]...)
-        certificates         = distinct(flatten([for x in m : keys(try(x.o.certificates, {}))]))
-        run_as               = try([for x in m : x.o.run_as if try(x.o.run_as, null) != null][0], null)
-        from                 = [for x in m : x.at]
+        packages             = distinct(flatten([for at in m : local.normalized[at].packages]))
+        runtime_repositories = distinct(flatten([for at in m : local.normalized[at].runtime_repositories]))
+        environment          = merge([for at in m : { for k, v in local.normalized[at].keyed.environment : k => jsondecode(v) }]...)
+        annotations          = merge([for at in m : { for k, v in local.normalized[at].keyed.annotations : k => jsondecode(v) }]...)
+        certificates         = distinct(flatten([for at in m : keys(local.normalized[at].keyed["certificates.additional"])]))
+        run_as               = try([for at in m : local.normalized[at].run_as if local.normalized[at].run_as != null][0], null)
+        from                 = m
       } if length(m) > 0
     }
   }
@@ -124,13 +154,20 @@ locals {
 
   # Object type conversion silently drops unknown attributes, so a misspelled
   # key would otherwise be ignored rather than rejected.
-  repo_keys = ["source", "overlays", "dev_overlays", "overlay", "dev_overlay", "tag_overlays"]
-  overlay_keys = [
-    "packages", "runtime_repositories", "runtime_keyring", "environment", "annotations",
-    "run_as", "users", "groups", "certificates", "certificate_providers",
-  ]
-  user_keys  = ["uid", "gid", "group_name", "shell", "home_dir"]
-  group_keys = ["gid", "members"]
+  # The allowed keys mirror the overlay type in modules/overlay-config.
+  repo_keys    = ["source", "overlays", "dev_overlays", "overlay", "dev_overlay", "tag_overlays"]
+  overlay_keys = ["contents", "environment", "annotations", "accounts", "certificates"]
+  section_keys = {
+    contents     = ["packages", "runtime_repositories", "runtime_keyring"]
+    accounts     = ["run_as", "users", "groups"]
+    certificates = ["additional", "providers"]
+  }
+  entry_keys = {
+    "contents.runtime_keyring" = ["name", "content"]
+    "accounts.users"           = ["username", "uid", "gid", "group_name", "shell", "home_dir"]
+    "accounts.groups"          = ["groupname", "gid", "members"]
+    "certificates.additional"  = ["name", "content"]
+  }
   overlay_blocks = concat(
     flatten([
       for p, r in local.repos : concat(
@@ -143,8 +180,22 @@ locals {
   unknown_keys = concat(
     flatten([for p, r in local.repos : [for k in keys(r) : "repos/${p}.yaml: ${k}" if !contains(local.repo_keys, k)]]),
     flatten([for b in local.overlay_blocks : [for k in keys(b.value) : "${b.at}${k}" if !contains(local.overlay_keys, k)]]),
-    flatten([for b in local.overlay_blocks : [for u, d in try(b.value.users, {}) : [for k in keys(d) : "${b.at}users.${u}.${k}" if !contains(local.user_keys, k)]]]),
-    flatten([for b in local.overlay_blocks : [for g, d in try(b.value.groups, {}) : [for k in keys(d) : "${b.at}groups.${g}.${k}" if !contains(local.group_keys, k)]]]),
+    flatten([
+      for b in local.overlay_blocks : [
+        for s, allowed in local.section_keys : [
+          for k in try(keys(b.value[s]), []) : "${b.at}${s}.${k}" if !contains(allowed, k)
+        ]
+      ]
+    ]),
+    flatten([
+      for b in local.overlay_blocks : [
+        for path, allowed in local.entry_keys : [
+          for i, e in try(b.value[split(".", path)[0]][split(".", path)[1]], []) : [
+            for k in try(keys(e), []) : "${b.at}${path}[${i}].${k}" if !contains(allowed, k)
+          ]
+        ]
+      ]
+    ]),
   )
 
   # YAML reads an unquoted 3.10 as a number, which yamldecode turns into the

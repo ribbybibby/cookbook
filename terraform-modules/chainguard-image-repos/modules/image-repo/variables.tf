@@ -42,62 +42,26 @@ variable "shared_dev_overlay_ids" {
   default     = {}
 }
 
-# The overlay type is repeated below and in modules/overlay-config, which
-# validates it; Terraform has no type aliases. Keep them in step with each
-# other and with repos/schema.json.
+# Overlays are passed through untyped and checked by modules/overlay-config,
+# the only place the overlay type is declared. Typing them here as well would
+# repeat it three times, since Terraform has no type aliases.
 
 variable "overlay" {
-  description = "The repo's own overlay, applied to every tag. Omit for none."
-
-  type = object({
-    packages              = optional(list(string), [])
-    runtime_repositories  = optional(list(string), [])
-    runtime_keyring       = optional(map(string), {}) # key filename => PEM public key
-    environment           = optional(map(string), {})
-    annotations           = optional(map(string), {})
-    run_as                = optional(string)
-    users                 = optional(map(object({ uid = optional(number), gid = optional(number), group_name = optional(string), shell = optional(string), home_dir = optional(string) })), {})
-    groups                = optional(map(object({ gid = optional(number), members = optional(list(string), []) })), {})
-    certificates          = optional(map(string), {}) # name => PEM certificate
-    certificate_providers = optional(list(string), [])
-  })
-  default = null
+  description = "The repo's own overlay, applied to every tag, in the API's CustomOverlay shape. Omit for none."
+  type        = any
+  default     = null
 }
 
 variable "dev_overlay" {
   description = "The repo's own overlay for its \"-dev\" tags, applied on top of overlay. Omit for none."
-
-  type = object({
-    packages              = optional(list(string), [])
-    runtime_repositories  = optional(list(string), [])
-    runtime_keyring       = optional(map(string), {}) # key filename => PEM public key
-    environment           = optional(map(string), {})
-    annotations           = optional(map(string), {})
-    run_as                = optional(string)
-    users                 = optional(map(object({ uid = optional(number), gid = optional(number), group_name = optional(string), shell = optional(string), home_dir = optional(string) })), {})
-    groups                = optional(map(object({ gid = optional(number), members = optional(list(string), []) })), {})
-    certificates          = optional(map(string), {}) # name => PEM certificate
-    certificate_providers = optional(list(string), [])
-  })
-  default = null
+  type        = any
+  default     = null
 }
 
 variable "tag_overlays" {
   description = "Overlays keyed by exact tag, each applied to that tag only, on top of the others."
-
-  type = map(object({
-    packages              = optional(list(string), [])
-    runtime_repositories  = optional(list(string), [])
-    runtime_keyring       = optional(map(string), {}) # key filename => PEM public key
-    environment           = optional(map(string), {})
-    annotations           = optional(map(string), {})
-    run_as                = optional(string)
-    users                 = optional(map(object({ uid = optional(number), gid = optional(number), group_name = optional(string), shell = optional(string), home_dir = optional(string) })), {})
-    groups                = optional(map(object({ gid = optional(number), members = optional(list(string), []) })), {})
-    certificates          = optional(map(string), {}) # name => PEM certificate
-    certificate_providers = optional(list(string), [])
-  }))
-  default = {}
+  type        = any
+  default     = {}
 
   validation {
     condition     = alltrue([for t in keys(var.tag_overlays) : can(regex("^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$", t))])

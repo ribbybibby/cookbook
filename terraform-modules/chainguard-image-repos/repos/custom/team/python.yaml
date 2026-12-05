@@ -1,6 +1,7 @@
 # yaml-language-server: $schema=../../schema.json
 overlays: [common]
 dev_overlay:
-  # gosu-1.11 is an enterprise package, served only from the organization's
-  # private APK repository.
-  packages: [gosu-1.11]
+  contents:
+    # gosu-1.11 is an enterprise package, served only from the organization's
+    # private APK repository.
+    packages: [gosu-1.11]

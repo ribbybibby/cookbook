@@ -1,45 +1,33 @@
-# Creates no resources: it converts an overlay into the arguments
-# chainguard_image_overlay takes, so shared and per-repo overlays build them
-# the same way.
+# Creates no resources: it validates an overlay and converts it into the
+# arguments chainguard_image_overlay takes, so shared and per-repo overlays
+# are built the same way.
 locals {
   o = var.overlay
 
-  packages_only = local.o.run_as == null && 0 == (
-    length(local.o.runtime_repositories) + length(local.o.runtime_keyring) + length(local.o.environment) +
-    length(local.o.annotations) + length(local.o.users) + length(local.o.groups) +
-    length(local.o.certificates) + length(local.o.certificate_providers)
+  packages_only = local.o.accounts.run_as == null && 0 == (
+    length(local.o.contents.runtime_repositories) + length(local.o.contents.runtime_keyring) +
+    length(local.o.environment) + length(local.o.annotations) + length(local.o.accounts.users) +
+    length(local.o.accounts.groups) + length(local.o.certificates.additional) + length(local.o.certificates.providers)
   )
 
-  # The API's CustomOverlay shape, with empty fields left out. Maps keyed by
-  # name become the API's lists of named entries.
+  # The overlay as given, with empty and unset fields left out.
   api_config = {
     for field, value in {
-      contents = {
-        for f, v in {
-          packages             = local.o.packages
-          runtime_repositories = local.o.runtime_repositories
-          runtime_keyring      = [for n, pem in local.o.runtime_keyring : { name = n, content = pem }]
-        } : f => v if length(v) > 0
-      }
+      contents    = { for f, v in local.o.contents : f => v if length(v) > 0 }
       environment = local.o.environment
       annotations = local.o.annotations
       accounts = {
         for f, v in {
-          run_as = local.o.run_as
-          users = length(local.o.users) == 0 ? null : [
-            for u, d in local.o.users : { for f2, v2 in merge(d, { username = u }) : f2 => v2 if v2 != null }
+          run_as = local.o.accounts.run_as
+          users = length(local.o.accounts.users) == 0 ? null : [
+            for u in local.o.accounts.users : { for k, x in u : k => x if x != null }
           ]
-          groups = length(local.o.groups) == 0 ? null : [
-            for g, d in local.o.groups : { for f2, v2 in { groupname = g, gid = d.gid, members = d.members } : f2 => v2 if v2 != null }
+          groups = length(local.o.accounts.groups) == 0 ? null : [
+            for g in local.o.accounts.groups : { for k, x in g : k => x if x != null }
           ]
         } : f => v if v != null
       }
-      certificates = {
-        for f, v in {
-          additional = [for n, pem in local.o.certificates : { name = n, content = pem }]
-          providers  = local.o.certificate_providers
-        } : f => v if length(v) > 0
-      }
+      certificates = { for f, v in local.o.certificates : f => v if length(v) > 0 }
     } : field => value if length(value) > 0
   }
 }

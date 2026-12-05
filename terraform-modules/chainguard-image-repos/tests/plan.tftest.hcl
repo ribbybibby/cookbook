@@ -26,7 +26,7 @@ run "config_packages_only" {
   }
 
   variables {
-    overlay = { packages = ["curl", "jq"] }
+    overlay = { contents = { packages = ["curl", "jq"] } }
   }
 
   assert {
@@ -44,16 +44,22 @@ run "config_all_fields" {
 
   variables {
     overlay = {
-      packages              = ["py{{major}}.{{minor}}-pytest"]
-      runtime_repositories  = ["https://apk.example.com/a"]
-      runtime_keyring       = { "a.rsa.pub" = "KEY-A" }
-      environment           = { TZ = "UTC" }
-      annotations           = { "com.example/org" = "example-corp" }
-      run_as                = "65532"
-      users                 = { app = { uid = 1000, home_dir = "/home/app" } }
-      groups                = { app = { gid = 1000, members = ["app"] } }
-      certificates          = { corp = "PEM" }
-      certificate_providers = ["ca-certificates"]
+      contents = {
+        packages             = ["py{{major}}.{{minor}}-pytest"]
+        runtime_repositories = ["https://apk.example.com/a"]
+        runtime_keyring      = [{ name = "a.rsa.pub", content = "KEY-A" }]
+      }
+      environment = { TZ = "UTC" }
+      annotations = { "com.example/org" = "example-corp" }
+      accounts = {
+        run_as = "65532"
+        users  = [{ username = "app", uid = 1000, home_dir = "/home/app" }]
+        groups = [{ groupname = "app", gid = 1000, members = ["app"] }]
+      }
+      certificates = {
+        additional = [{ name = "corp", content = "PEM" }]
+        providers  = ["ca-certificates"]
+      }
     }
   }
 
@@ -92,7 +98,21 @@ run "config_rejects_run_as_only" {
   }
 
   variables {
-    overlay = { run_as = "1000" }
+    overlay = { accounts = { run_as = "1000" } }
+  }
+
+  expect_failures = [var.overlay]
+}
+
+run "config_rejects_duplicate_names" {
+  command = plan
+
+  module {
+    source = "./modules/overlay-config"
+  }
+
+  variables {
+    overlay = { certificates = { additional = [{ name = "a", content = "1" }, { name = "a", content = "2" }] } }
   }
 
   expect_failures = [var.overlay]
@@ -136,7 +156,7 @@ run "own_overlays" {
   }
 
   variables {
-    overlay     = { packages = ["curl", "jq"] }
+    overlay     = { contents = { packages = ["curl", "jq"] } }
     dev_overlay = { environment = { DEBUG = "1" } }
   }
 
@@ -196,8 +216,8 @@ run "overlay_name_and_parent" {
     parent_id         = "0123456789abcdef0123456789abcdef01234567/1111111111111111"
     overlay_parent_id = "0123456789abcdef0123456789abcdef01234567"
     overlay_name      = "custom..team..python"
-    overlay           = { packages = ["curl"] }
-    dev_overlay       = { packages = ["strace"] }
+    overlay           = { contents = { packages = ["curl"] } }
+    dev_overlay       = { contents = { packages = ["strace"] } }
   }
 
   assert {
@@ -233,7 +253,7 @@ run "tag_overlays" {
 
   variables {
     tag_overlays = {
-      "3.10"       = { packages = ["py3.10-pip"] }
+      "3.10"       = { contents = { packages = ["py3.10-pip"] } }
       "Latest-dev" = { environment = { TZ = "UTC" } }
     }
   }
@@ -260,7 +280,7 @@ run "rejects_invalid_tag" {
   }
 
   variables {
-    tag_overlays = { "-bad" = { packages = ["a"] } }
+    tag_overlays = { "-bad" = { contents = { packages = ["a"] } } }
   }
 
   expect_failures = [var.tag_overlays]
@@ -275,8 +295,8 @@ run "rejects_tags_differing_by_case" {
 
   variables {
     tag_overlays = {
-      "latest" = { packages = ["a"] }
-      "LATEST" = { packages = ["a"] }
+      "latest" = { contents = { packages = ["a"] } }
+      "LATEST" = { contents = { packages = ["a"] } }
     }
   }
 

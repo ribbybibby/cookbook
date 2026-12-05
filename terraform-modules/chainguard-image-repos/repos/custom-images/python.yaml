@@ -1,6 +1,7 @@
 # yaml-language-server: $schema=../schema.json
 overlays: [common]
 overlay:
-  # asciinema is an enterprise package, served only from the organization's
-  # private APK repository.
-  packages: [curl, jq, asciinema]
+  contents:
+    # asciinema is an enterprise package, served only from the organization's
+    # private APK repository.
+    packages: [curl, jq, asciinema]

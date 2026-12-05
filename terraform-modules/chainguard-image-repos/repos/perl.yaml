@@ -2,4 +2,5 @@
 overlays: [common]
 dev_overlays: [debug-tools]
 overlay:
-  packages: [curl, jq]
+  contents:
+    packages: [curl, jq]

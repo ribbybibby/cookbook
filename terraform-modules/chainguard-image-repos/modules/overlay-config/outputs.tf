@@ -2,7 +2,7 @@
 
 output "packages" {
   description = "Value for chainguard_image_overlay.packages, or null when config is used."
-  value       = local.packages_only ? local.o.packages : null
+  value       = local.packages_only ? local.o.contents.packages : null
 }
 
 output "config" {
