@@ -6,26 +6,35 @@ declared in YAML files, so adding or changing one is a pull request rather
 than a Terraform change.
 
 ```
-repos/                  # one YAML file per image
-  custom/team/python.yaml
-  custom-images/python.yaml
-  go-fips.yaml
-  haproxy.yaml
-  memcached.yaml
-  nginx-internal.yaml   # source: nginx
-  perl.yaml
-  python-ci.yaml        # source: python
-  schema.json
-overlays/               # shared overlays that images bind
-  common.yaml           # configuration common to most images
-  debug-tools.yaml
-  pip.yaml
-  schema.json
-repos.tf                # loads and validates repos/ and overlays/
-folders.tf              # creates folders for directories under repos/
-main.tf                 # creates overlays, calls the submodule per image
-modules/image-repo/     # one image repo, its own overlays and its bindings
-modules/overlay-config/ # validates an overlay and builds its API arguments
+.
+├── modules
+│   ├── image-repo              # one image repo, its own overlays and its bindings
+│   └── overlay-config          # validates an overlay and builds its API arguments
+├── overlays                    # shared overlays that images bind
+│   ├── common.yaml             # configuration common to most images
+│   ├── debug-tools.yaml
+│   ├── pip.yaml
+│   └── schema.json
+├── repos                       # one YAML file per image
+│   ├── custom
+│   │   └── team
+│   │       └── python.yaml
+│   ├── custom-images
+│   │   └── python.yaml
+│   ├── go-fips.yaml
+│   ├── haproxy.yaml
+│   ├── memcached.yaml
+│   ├── nginx-internal.yaml     # source: nginx
+│   ├── perl.yaml
+│   ├── python-ci.yaml          # source: python
+│   └── schema.json
+├── tests
+│   └── plan.tftest.hcl
+├── folders.tf                  # creates folders for directories under repos/
+├── main.tf                     # creates overlays, calls the submodule per image
+├── outputs.tf
+├── repos.tf                    # loads and validates repos/ and overlays/
+└── variables.tf
 ```
 
 ## Adding images
