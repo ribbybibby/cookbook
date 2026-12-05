@@ -68,9 +68,7 @@ Pulls, mirrors and Dockerfiles must include the folder path.
 
 ## Customizing images
 
-Images are customized with Custom Assembly overlays, written in the API's
-`CustomOverlay` shape, the same shape `chainctl images overlays create -f`
-accepts.
+Images are customized with Custom Assembly overlays.
 
 ### Define overlays
 
