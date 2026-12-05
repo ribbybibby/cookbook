@@ -8,6 +8,11 @@ variable "name" {
   type        = string
 }
 
+variable "catalog_source" {
+  description = "Catalog image the repo syncs from, e.g. python or go-fips."
+  type        = string
+}
+
 variable "overlay_parent_id" {
   description = "UIDP of the organization that owns the repo's overlays. The API only accepts overlays on an organization, so set this when parent_id is a folder. Defaults to parent_id."
   type        = string
@@ -25,18 +30,26 @@ variable "overlay_name" {
   }
 }
 
-variable "catalog_source" {
-  description = "Catalog image the repo syncs from, e.g. python or go-fips."
-  type        = string
+variable "shared_overlay_ids" {
+  description = "UIDPs of shared overlays to bind to every tag, keyed by a stable name. They must not conflict with each other or with overlay."
+  type        = map(string)
+  default     = {}
 }
 
-# The overlay type is repeated in each variable below; Terraform has no type
-# aliases. Keep the three in step with each other and with repos/schema.json.
+variable "shared_dev_overlay_ids" {
+  description = "UIDPs of shared overlays to bind to the \"-dev\" tags, keyed by a stable name. They must not conflict with each other or with dev_overlay."
+  type        = map(string)
+  default     = {}
+}
 
-variable "overlays" {
-  description = "Overlays merged in order into one overlay applied to every tag. Lists are combined; for maps, later overlays win key by key, and a later run_as wins."
+# The overlay type is repeated below and in modules/overlay-config, which
+# validates it; Terraform has no type aliases. Keep them in step with each
+# other and with repos/schema.json.
 
-  type = list(object({
+variable "overlay" {
+  description = "The repo's own overlay, applied to every tag. Omit for none."
+
+  type = object({
     packages              = optional(list(string), [])
     runtime_repositories  = optional(list(string), [])
     runtime_keyring       = optional(map(string), {}) # key filename => PEM public key
@@ -47,25 +60,14 @@ variable "overlays" {
     groups                = optional(map(object({ gid = optional(number), members = optional(list(string), []) })), {})
     certificates          = optional(map(string), {}) # name => PEM certificate
     certificate_providers = optional(list(string), [])
-  }))
-  default = []
-
-  validation {
-    condition = alltrue([
-      for o in var.overlays : anytrue([
-        length(o.packages) > 0, length(o.runtime_repositories) > 0, length(o.runtime_keyring) > 0,
-        length(o.environment) > 0, length(o.annotations) > 0, o.run_as != null, length(o.users) > 0,
-        length(o.groups) > 0, length(o.certificates) > 0, length(o.certificate_providers) > 0,
-      ])
-    ])
-    error_message = "Each overlay must set at least one field."
-  }
+  })
+  default = null
 }
 
-variable "dev_overlays" {
-  description = "Overlays merged the same way into one overlay applied only to the repo's \"-dev\" tags, on top of overlays."
+variable "dev_overlay" {
+  description = "The repo's own overlay for its \"-dev\" tags, applied on top of overlay. Omit for none."
 
-  type = list(object({
+  type = object({
     packages              = optional(list(string), [])
     runtime_repositories  = optional(list(string), [])
     runtime_keyring       = optional(map(string), {}) # key filename => PEM public key
@@ -76,23 +78,12 @@ variable "dev_overlays" {
     groups                = optional(map(object({ gid = optional(number), members = optional(list(string), []) })), {})
     certificates          = optional(map(string), {}) # name => PEM certificate
     certificate_providers = optional(list(string), [])
-  }))
-  default = []
-
-  validation {
-    condition = alltrue([
-      for o in var.dev_overlays : anytrue([
-        length(o.packages) > 0, length(o.runtime_repositories) > 0, length(o.runtime_keyring) > 0,
-        length(o.environment) > 0, length(o.annotations) > 0, o.run_as != null, length(o.users) > 0,
-        length(o.groups) > 0, length(o.certificates) > 0, length(o.certificate_providers) > 0,
-      ])
-    ])
-    error_message = "Each dev overlay must set at least one field."
-  }
+  })
+  default = null
 }
 
 variable "tag_overlays" {
-  description = "Overlays keyed by exact tag, each applied to that tag only, on top of overlays and dev_overlays."
+  description = "Overlays keyed by exact tag, each applied to that tag only, on top of the others."
 
   type = map(object({
     packages              = optional(list(string), [])
@@ -107,17 +98,6 @@ variable "tag_overlays" {
     certificate_providers = optional(list(string), [])
   }))
   default = {}
-
-  validation {
-    condition = alltrue([
-      for o in values(var.tag_overlays) : anytrue([
-        length(o.packages) > 0, length(o.runtime_repositories) > 0, length(o.runtime_keyring) > 0,
-        length(o.environment) > 0, length(o.annotations) > 0, o.run_as != null, length(o.users) > 0,
-        length(o.groups) > 0, length(o.certificates) > 0, length(o.certificate_providers) > 0,
-      ])
-    ])
-    error_message = "Each tag overlay must set at least one field."
-  }
 
   validation {
     condition     = alltrue([for t in keys(var.tag_overlays) : can(regex("^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$", t))])

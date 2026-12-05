@@ -59,7 +59,67 @@ locals {
   invalid_names = concat(
     [for p, m in local.repo_meta : "repos/${p}.yaml" if !can(regex("^[a-z0-9]+([._-][a-z0-9]+)*$", m.name))],
     [for f in local.folder_paths : "repos/${f}/" if !can(regex("^[a-z0-9]+([._-][a-z0-9]+)*$", basename(f)))],
+    [for n in keys(local.common_overlays) : "overlays/${n}.yaml" if !can(regex("^[a-z0-9]+([._-][a-z0-9]+)*$", n))],
   )
+
+  # An overlay can be bound to a given repo only once.
+  duplicate_subscriptions = flatten([
+    for p, s in local.subscriptions : concat(
+      [for n in distinct(s.overlays) : "repos/${p}.yaml: ${n} is listed twice in overlays" if length([for x in s.overlays : x if x == n]) > 1],
+      [for n in distinct(s.dev_overlays) : "repos/${p}.yaml: ${n} is listed twice in dev_overlays" if length([for x in s.dev_overlays : x if x == n]) > 1],
+      [for n in distinct(s.overlays) : "repos/${p}.yaml: ${n} is in both overlays and dev_overlays" if contains(s.dev_overlays, n)],
+    )
+  ])
+
+  # Overlays bound with the same selector must merge commutatively: the API
+  # rejects a binding that sets a key another sets to a different value, and
+  # doesn't say which run_as wins. members holds, per repo and selector, every
+  # overlay that will be bound, so these checks run at plan time.
+  members = {
+    for p, r in local.repos : p => {
+      overlay = concat(
+        [for n in distinct(local.subscriptions[p].overlays) : { at = "overlays/${n}.yaml", o = local.common_overlays[n] } if contains(keys(local.common_overlays), n)],
+        can(r.overlay) ? [{ at = "repos/${p}.yaml", o = r.overlay }] : [],
+      )
+      dev_overlay = concat(
+        [for n in distinct(local.subscriptions[p].dev_overlays) : { at = "overlays/${n}.yaml", o = local.common_overlays[n] } if contains(keys(local.common_overlays), n)],
+        can(r.dev_overlay) ? [{ at = "repos/${p}.yaml", o = r.dev_overlay }] : [],
+      )
+    }
+  }
+  keyed_fields = ["environment", "annotations", "certificates", "runtime_keyring", "users", "groups"]
+  conflicts = flatten([
+    for p, sel in local.members : [
+      for kind, m in sel : concat(
+        flatten([
+          for f in local.keyed_fields : [
+            for key in distinct(flatten([for x in m : keys(try(x.o[f], {}))])) :
+            "repos/${p}.yaml ${kind}: ${f}.${key} differs between ${join(" and ", [for x in m : x.at if can(x.o[f][key])])}"
+            if length(distinct([for x in m : jsonencode(x.o[f][key]) if can(x.o[f][key])])) > 1
+          ]
+        ]),
+        length(distinct([for x in m : x.o.run_as if try(x.o.run_as, null) != null])) > 1 ? [
+          "repos/${p}.yaml ${kind}: run_as differs between ${join(" and ", [for x in m : x.at if try(x.o.run_as, null) != null])}"
+        ] : [],
+      )
+    ]
+  ])
+
+  # What each repo's untagged and -dev images get from their bound overlays,
+  # for review; tag_overlays apply on top.
+  effective = {
+    for p, sel in local.members : p => {
+      for kind, m in sel : kind => {
+        packages             = distinct(flatten([for x in m : try(x.o.packages, [])]))
+        runtime_repositories = distinct(flatten([for x in m : try(x.o.runtime_repositories, [])]))
+        environment          = merge([for x in m : try(x.o.environment, {})]...)
+        annotations          = merge([for x in m : try(x.o.annotations, {})]...)
+        certificates         = distinct(flatten([for x in m : keys(try(x.o.certificates, {}))]))
+        run_as               = try([for x in m : x.o.run_as if try(x.o.run_as, null) != null][0], null)
+        from                 = [for x in m : x.at]
+      } if length(m) > 0
+    }
+  }
   reserved = [for f in local.folder_paths : "repos/${f}/" if !strcontains(f, "/") && contains(var.reserved_folders, f)]
 
   # Object type conversion silently drops unknown attributes, so a misspelled

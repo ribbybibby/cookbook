@@ -108,9 +108,10 @@ Helm charts; add your organization's other folders, which
 ## Common overlays
 
 `overlays/<name>.yaml` holds an overlay that repos subscribe to by name.
-`overlays:` merges them into the repo's `overlay`, and `dev_overlays:` into
-its `dev_overlay`. Nothing applies unless a repo subscribes, so a repo with
-no overlays is the catalog image unchanged.
+Each file becomes one overlay, named `_<name>`, and each subscription a
+binding: `overlays:` binds to every tag, and `dev_overlays:` to the `-dev`
+tags. Nothing applies unless a repo subscribes, so a repo with no overlays is
+the catalog image unchanged.
 
 `overlays/common.yaml` holds the organization's defaults, such as the
 corporate CA certificate and the internal APK mirror, so most repos need only
@@ -131,30 +132,38 @@ overlay:
   packages: [curl, jq]
 ```
 
-Merging runs in order, later winning: the subscribed overlays as listed, then
-the repo's own `overlay` or `dev_overlay`. They are merged rather than bound
-separately because two bindings of the same kind on one repo are rejected when
-their overlays conflict. Changing a common overlay replaces the overlays of
-every repo that subscribes to it.
+A repo's own `overlay` and the overlays it subscribes to are separate
+bindings on the same tags, so the API requires them to combine the same way
+in any order. Packages and runtime repositories add up, and the same key set
+to the same value is fine, but a key set to different values is rejected, so
+a repo can't override what a common overlay sets: either accept it or don't
+subscribe. `terraform plan` reports such conflicts, and a repo listing an
+overlay twice, before the API does.
+
+Changing a common overlay replaces that one overlay and its bindings, so the
+plan lists every repo that subscribes to it. The `effective_overlays` output
+shows what each repo gets from all its bound overlays combined, and from
+which files.
 
 ## Overlay fields
 
-Each overlay sets at least one of the following. They cover the API's
-`CustomOverlay` apart from `contents.exclude`, which isn't available to every
-organization, and the Guarded Entrypoint fields, which are in beta.
+Each overlay sets at least one of the following other than `run_as`, which
+the API doesn't accept on its own. They cover the API's `CustomOverlay` apart
+from `contents.exclude`, which isn't available to every organization, and the
+Guarded Entrypoint fields, which are in beta.
 
-| Field | API field | When merged |
-|---|---|---|
-| `packages` | `contents.packages` | combined |
-| `runtime_repositories` | `contents.runtime_repositories` | combined |
-| `runtime_keyring` | `contents.runtime_keyring`, as key filename to PEM | later wins per key |
-| `environment` | `environment` | later wins per name |
-| `annotations` | `annotations` | later wins per key |
-| `run_as` | `accounts.run_as` | later wins |
-| `users` | `accounts.users`, keyed by username | later entry replaces earlier |
-| `groups` | `accounts.groups`, keyed by group name | later entry replaces earlier |
-| `certificates` | `certificates.additional`, as name to PEM | later wins per name |
-| `certificate_providers` | `certificates.providers` | combined |
+| Field | API field |
+|---|---|
+| `packages` | `contents.packages` |
+| `runtime_repositories` | `contents.runtime_repositories` |
+| `runtime_keyring` | `contents.runtime_keyring`, as key filename to PEM |
+| `environment` | `environment` |
+| `annotations` | `annotations` |
+| `run_as` | `accounts.run_as` |
+| `users` | `accounts.users`, keyed by username |
+| `groups` | `accounts.groups`, keyed by group name |
+| `certificates` | `certificates.additional`, as name to PEM |
+| `certificate_providers` | `certificates.providers` |
 
 `runtime_repositories` and `runtime_keyring` only change what the image uses
 at runtime; Custom Assembly always resolves packages from Chainguard at build
@@ -200,7 +209,8 @@ has no overlay argument, so each overlay that is set becomes a
 | `dev_overlay` | `<path> dev` | the `DEV` variant |
 | `tag_overlays` | `<path> tag <tag>` | that exact tag |
 
-Where several match a tag they layer in that order. The API only accepts
+Where several match a tag they layer in that order, after any common
+overlays bound with the same selector. The API only accepts
 overlays on the organization, even for repos in folders, so overlay names must
 be unique across the whole organization. `<path>` is the repo's path under
 `repos/` with folders joined by `..`, so `custom/team/python` becomes
@@ -208,12 +218,13 @@ be unique across the whole organization. `<path>` is the repo's path under
 two repos' overlay names can collide. Overlay names are lowercase, so tags
 differing only by case are rejected.
 
-An overlay that only sets `packages` uses the provider's `packages` argument;
-anything else is sent as a JSON `config`.
+`modules/overlay-config` builds each overlay's arguments, creating no
+resources itself: an overlay that only sets `packages` uses the provider's
+`packages` argument, and anything else is sent as a JSON `config`.
 
 ## Testing
 
-`tests/` runs the submodule against a mocked provider, so it needs no
+`tests/` runs the submodules against a mocked provider, so it needs no
 credentials:
 
 ```bash
@@ -242,9 +253,11 @@ terraform test
 | `overlay_name` | Name of the repo's overlay, without spaces; defaults to `name` |
 | `name` | Repo name in your registry |
 | `catalog_source` | Catalog image to sync from; `source` is reserved in module blocks |
-| `overlays` | Overlays merged in order, later winning, into one applied to every tag |
-| `dev_overlays` | Overlays merged the same way into one applied to `-dev` tags |
+| `overlay` | The repo's own overlay, applied to every tag |
+| `dev_overlay` | The repo's own overlay for `-dev` tags |
 | `tag_overlays` | Map of exact tag to overlay |
+| `shared_overlay_ids` | Shared overlays to bind to every tag, by name |
+| `shared_dev_overlay_ids` | Shared overlays to bind to `-dev` tags, by name |
 
 | Output | Description |
 |---|---|

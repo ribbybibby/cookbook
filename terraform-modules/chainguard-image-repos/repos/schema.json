@@ -10,12 +10,12 @@
       "type": "string"
     },
     "overlays": {
-      "description": "Names of common overlays in overlays/ to merge into this repo's overlay, in order. Not to be confused with overlay, which is an overlay itself.",
+      "description": "Names of common overlays in overlays/ to bind to every tag of this repo. They must not set a key to a different value than each other or overlay. Not to be confused with overlay, which is an overlay itself.",
       "type": "array",
       "items": { "type": "string" }
     },
     "dev_overlays": {
-      "description": "Names of common overlays in overlays/ to merge into this repo's dev_overlay, in order.",
+      "description": "Names of common overlays in overlays/ to bind to this repo's \"-dev\" tags. They must not set a key to a different value than each other or dev_overlay.",
       "type": "array",
       "items": { "type": "string" }
     },
@@ -72,7 +72,7 @@
           "type": "string"
         },
         "users": {
-          "description": "User accounts to add, keyed by username. A later overlay's entry replaces an earlier one with the same username.",
+          "description": "User accounts to add, keyed by username.",
           "type": "object",
           "additionalProperties": {
             "type": "object",
@@ -87,7 +87,7 @@
           }
         },
         "groups": {
-          "description": "Groups to add, keyed by group name. A later overlay's entry replaces an earlier one with the same name.",
+          "description": "Groups to add, keyed by group name.",
           "type": "object",
           "additionalProperties": {
             "type": "object",

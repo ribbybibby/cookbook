@@ -9,14 +9,126 @@ mock_provider "chainguard" {
 }
 
 # The root's chainguard_group lookup can't be mocked (its id isn't computed),
-# so these run against the submodule.
+# so these run against the submodules.
 variables {
   parent_id      = "0123456789abcdef0123456789abcdef01234567"
   name           = "python"
   catalog_source = "python"
 }
 
-run "overlay_and_dev_overlay" {
+# modules/overlay-config
+
+run "config_packages_only" {
+  command = plan
+
+  module {
+    source = "./modules/overlay-config"
+  }
+
+  variables {
+    overlay = { packages = ["curl", "jq"] }
+  }
+
+  assert {
+    condition     = output.packages == tolist(["curl", "jq"]) && output.config == null
+    error_message = "packages-only overlay should use packages"
+  }
+}
+
+run "config_all_fields" {
+  command = plan
+
+  module {
+    source = "./modules/overlay-config"
+  }
+
+  variables {
+    overlay = {
+      packages              = ["py{{major}}.{{minor}}-pytest"]
+      runtime_repositories  = ["https://apk.example.com/a"]
+      runtime_keyring       = { "a.rsa.pub" = "KEY-A" }
+      environment           = { TZ = "UTC" }
+      annotations           = { "com.example/org" = "example-corp" }
+      run_as                = "65532"
+      users                 = { app = { uid = 1000, home_dir = "/home/app" } }
+      groups                = { app = { gid = 1000, members = ["app"] } }
+      certificates          = { corp = "PEM" }
+      certificate_providers = ["ca-certificates"]
+    }
+  }
+
+  assert {
+    condition     = output.packages == null
+    error_message = "a full overlay should use config"
+  }
+  assert {
+    condition = jsondecode(output.config) == {
+      contents = {
+        packages             = ["py{{major}}.{{minor}}-pytest"]
+        runtime_repositories = ["https://apk.example.com/a"]
+        runtime_keyring      = [{ name = "a.rsa.pub", content = "KEY-A" }]
+      }
+      environment = { TZ = "UTC" }
+      annotations = { "com.example/org" = "example-corp" }
+      accounts = {
+        run_as = "65532"
+        users  = [{ username = "app", uid = 1000, home_dir = "/home/app" }]
+        groups = [{ groupname = "app", gid = 1000, members = ["app"] }]
+      }
+      certificates = {
+        additional = [{ name = "corp", content = "PEM" }]
+        providers  = ["ca-certificates"]
+      }
+    }
+    error_message = "API config wrong: ${output.config}"
+  }
+}
+
+run "config_rejects_run_as_only" {
+  command = plan
+
+  module {
+    source = "./modules/overlay-config"
+  }
+
+  variables {
+    overlay = { run_as = "1000" }
+  }
+
+  expect_failures = [var.overlay]
+}
+
+run "config_rejects_reserved_env" {
+  command = plan
+
+  module {
+    source = "./modules/overlay-config"
+  }
+
+  variables {
+    overlay = { environment = { CHAINGUARD_FOO = "x" } }
+  }
+
+  expect_failures = [var.overlay]
+}
+
+run "config_rejects_reserved_annotation" {
+  command = plan
+
+  module {
+    source = "./modules/overlay-config"
+  }
+
+  variables {
+    overlay = { annotations = { "org.opencontainers.image.title" = "x" } }
+  }
+
+  expect_failures = [var.overlay]
+}
+
+# modules/image-repo
+
+run "own_overlays" {
   command = plan
 
   module {
@@ -24,8 +136,8 @@ run "overlay_and_dev_overlay" {
   }
 
   variables {
-    overlays     = [{ packages = ["curl", "jq"] }]
-    dev_overlays = [{ packages = ["strace", "gdb"] }]
+    overlay     = { packages = ["curl", "jq"] }
+    dev_overlay = { environment = { DEBUG = "1" } }
   }
 
   assert {
@@ -33,24 +145,20 @@ run "overlay_and_dev_overlay" {
     error_message = "wrong source"
   }
   assert {
-    condition     = chainguard_image_overlay.this["all"].name == "python" && chainguard_image_overlay.this["all"].packages == tolist(["curl", "jq"]) && chainguard_image_overlay.this["all"].config == null
+    condition     = chainguard_image_overlay.this["all"].name == "python" && chainguard_image_overlay.this["all"].packages == tolist(["curl", "jq"])
     error_message = "overlay wrong"
   }
   assert {
-    condition     = chainguard_image_overlay_binding.this["all"].tag_selector.kind == "ALL"
-    error_message = "overlay should apply to all tags"
-  }
-  assert {
-    condition     = chainguard_image_overlay.this["dev"].name == "python dev" && chainguard_image_overlay.this["dev"].packages == tolist(["strace", "gdb"])
+    condition     = chainguard_image_overlay.this["dev"].name == "python dev" && jsondecode(chainguard_image_overlay.this["dev"].config) == { environment = { DEBUG = "1" } }
     error_message = "dev overlay wrong"
   }
   assert {
-    condition     = chainguard_image_overlay_binding.this["dev"].tag_selector.kind == "VARIANT" && chainguard_image_overlay_binding.this["dev"].tag_selector.variant_type == "DEV"
-    error_message = "dev overlay should apply to the DEV variant"
+    condition     = chainguard_image_overlay_binding.this["all"].tag_selector.kind == "ALL" && chainguard_image_overlay_binding.this["dev"].tag_selector.variant_type == "DEV"
+    error_message = "selectors wrong"
   }
 }
 
-run "merge_order" {
+run "shared_bindings" {
   command = plan
 
   module {
@@ -58,29 +166,26 @@ run "merge_order" {
   }
 
   variables {
-    overlays = [
-      { packages = ["curl"], environment = { TZ = "UTC", LANG = "C" }, run_as = "65532" },
-      { environment = { LANG = "C.UTF-8", PAGER = "less" }, run_as = "1000" },
-      { packages = ["jq", "curl"], environment = { TZ = "Europe/London" } },
-    ]
-    dev_overlays = [{ packages = ["strace"] }, { packages = ["strace", "gdb"] }]
+    shared_overlay_ids     = { common = "0123456789abcdef0123456789abcdef01234567/aaaaaaaaaaaaaaaa" }
+    shared_dev_overlay_ids = { debug-tools = "0123456789abcdef0123456789abcdef01234567/bbbbbbbbbbbbbbbb" }
   }
 
   assert {
-    condition = jsondecode(chainguard_image_overlay.this["all"].config) == {
-      contents    = { packages = ["curl", "jq"] }
-      environment = { LANG = "C.UTF-8", PAGER = "less", TZ = "Europe/London" }
-      accounts    = { run_as = "1000" }
-    }
-    error_message = "merged overlay wrong: ${chainguard_image_overlay.this["all"].config}"
+    condition     = length(chainguard_image_overlay.this) == 0
+    error_message = "subscribing alone should create no overlays of the repo's own"
   }
   assert {
-    condition     = chainguard_image_overlay.this["dev"].packages == tolist(["strace", "gdb"])
-    error_message = "merged dev overlay should de-duplicate packages"
+    condition = (
+      chainguard_image_overlay_binding.shared["all:common"].overlay_id == "0123456789abcdef0123456789abcdef01234567/aaaaaaaaaaaaaaaa" &&
+      chainguard_image_overlay_binding.shared["all:common"].tag_selector.kind == "ALL" &&
+      chainguard_image_overlay_binding.shared["dev:debug-tools"].tag_selector.kind == "VARIANT" &&
+      chainguard_image_overlay_binding.shared["dev:debug-tools"].tag_selector.variant_type == "DEV"
+    )
+    error_message = "shared bindings wrong"
   }
 }
 
-run "all_fields" {
+run "overlay_name_and_parent" {
   command = plan
 
   module {
@@ -88,60 +193,24 @@ run "all_fields" {
   }
 
   variables {
-    overlays = [
-      {
-        runtime_repositories  = ["https://apk.example.com/a"]
-        runtime_keyring       = { "a.rsa.pub" = "KEY-A" }
-        users                 = { app = { uid = 1000, gid = 1000, home_dir = "/home/app" } }
-        groups                = { app = { gid = 1000, members = ["app"] } }
-        certificates          = { corp = "PEM-OLD" }
-        certificate_providers = ["ca-certificates"]
-      },
-      {
-        runtime_repositories = ["https://apk.example.com/b", "https://apk.example.com/a"]
-        users                = { app = { uid = 2000 } }
-        certificates         = { corp = "PEM-NEW" }
-      },
-    ]
+    parent_id         = "0123456789abcdef0123456789abcdef01234567/1111111111111111"
+    overlay_parent_id = "0123456789abcdef0123456789abcdef01234567"
+    overlay_name      = "custom..team..python"
+    overlay           = { packages = ["curl"] }
+    dev_overlay       = { packages = ["strace"] }
   }
 
   assert {
-    condition = jsondecode(chainguard_image_overlay.this["all"].config) == {
-      contents = {
-        runtime_repositories = ["https://apk.example.com/a", "https://apk.example.com/b"]
-        runtime_keyring      = [{ name = "a.rsa.pub", content = "KEY-A" }]
-      }
-      accounts = {
-        users  = [{ username = "app", uid = 2000 }]
-        groups = [{ groupname = "app", gid = 1000, members = ["app"] }]
-      }
-      certificates = {
-        additional = [{ name = "corp", content = "PEM-NEW" }]
-        providers  = ["ca-certificates"]
-      }
-    }
-    error_message = "API config wrong: ${chainguard_image_overlay.this["all"].config}"
+    condition     = chainguard_image_repo.this.parent_id == "0123456789abcdef0123456789abcdef01234567/1111111111111111"
+    error_message = "repo should be in the folder"
   }
-}
-
-run "base_overlay_only" {
-  command = plan
-
-  module {
-    source = "./modules/image-repo"
-  }
-
-  variables {
-    overlays = [{ annotations = { "com.example/managed-by" = "platform-team" } }]
-  }
-
   assert {
-    condition     = keys(chainguard_image_overlay.this) == ["all"]
-    error_message = "expected only the all-tags overlay"
+    condition     = chainguard_image_overlay.this["all"].parent_id == "0123456789abcdef0123456789abcdef01234567" && chainguard_image_overlay.this["all"].name == "custom..team..python" && chainguard_image_overlay.this["dev"].name == "custom..team..python dev"
+    error_message = "overlays should be on the organization, named after the path"
   }
 }
 
-run "rejects_reserved_env" {
+run "rejects_overlay_name_with_space" {
   command = plan
 
   module {
@@ -149,24 +218,10 @@ run "rejects_reserved_env" {
   }
 
   variables {
-    overlays = [{ environment = { CHAINGUARD_FOO = "x" } }]
+    overlay_name = "a b"
   }
 
-  expect_failures = [chainguard_image_overlay.this]
-}
-
-run "rejects_reserved_annotation" {
-  command = plan
-
-  module {
-    source = "./modules/image-repo"
-  }
-
-  variables {
-    dev_overlays = [{ annotations = { "org.opencontainers.image.title" = "x" } }]
-  }
-
-  expect_failures = [chainguard_image_overlay.this]
+  expect_failures = [var.overlay_name]
 }
 
 run "tag_overlays" {
@@ -188,7 +243,7 @@ run "tag_overlays" {
     error_message = "tag overlay names wrong"
   }
   assert {
-    condition     = chainguard_image_overlay_binding.this["tag:3.10"].tag_selector.kind == "EXACT" && chainguard_image_overlay_binding.this["tag:3.10"].tag_selector.tags == tolist(["3.10"]) && chainguard_image_overlay_binding.this["tag:3.10"].tag_selector.variant_type == null
+    condition     = chainguard_image_overlay_binding.this["tag:3.10"].tag_selector.kind == "EXACT" && chainguard_image_overlay_binding.this["tag:3.10"].tag_selector.tags == tolist(["3.10"])
     error_message = "tag binding wrong"
   }
   assert {
@@ -228,38 +283,7 @@ run "rejects_tags_differing_by_case" {
   expect_failures = [var.tag_overlays]
 }
 
-run "rejects_empty_tag_overlay" {
-  command = plan
-
-  module {
-    source = "./modules/image-repo"
-  }
-
-  variables {
-    tag_overlays = { "latest" = {} }
-  }
-
-  expect_failures = [var.tag_overlays]
-}
-
-run "dev_overlay_only" {
-  command = plan
-
-  module {
-    source = "./modules/image-repo"
-  }
-
-  variables {
-    dev_overlays = [{ packages = ["strace"] }]
-  }
-
-  assert {
-    condition     = keys(chainguard_image_overlay.this) == ["dev"] && keys(chainguard_image_overlay_binding.this) == ["dev"]
-    error_message = "expected only the dev overlay"
-  }
-}
-
-run "no_overlay" {
+run "no_overlays" {
   command = plan
 
   module {
@@ -267,22 +291,7 @@ run "no_overlay" {
   }
 
   assert {
-    condition     = length(chainguard_image_overlay.this) == 0 && length(chainguard_image_overlay_binding.this) == 0
-    error_message = "expected no overlay"
+    condition     = length(chainguard_image_overlay.this) == 0 && length(chainguard_image_overlay_binding.this) == 0 && length(chainguard_image_overlay_binding.shared) == 0
+    error_message = "expected a plain repo"
   }
-}
-
-run "rejects_empty_overlay" {
-  command = plan
-
-  module {
-    source = "./modules/image-repo"
-  }
-
-  variables {
-    overlays     = [{}]
-    dev_overlays = [{}]
-  }
-
-  expect_failures = [var.overlays, var.dev_overlays]
 }

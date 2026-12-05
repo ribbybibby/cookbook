@@ -2,6 +2,25 @@ data "chainguard_group" "org" {
   name = var.organization
 }
 
+module "shared_config" {
+  source   = "./modules/overlay-config"
+  for_each = local.common_overlays
+
+  overlay = each.value
+}
+
+# Each overlays/ file is one overlay, bound to every repo that subscribes to
+# it. The leading "_" keeps the name apart from repo overlays, which start
+# with a letter or digit.
+resource "chainguard_image_overlay" "shared" {
+  for_each = local.common_overlays
+
+  parent_id = data.chainguard_group.org.id
+  name      = "_${each.key}"
+  packages  = module.shared_config[each.key].packages
+  config    = module.shared_config[each.key].config
+}
+
 module "repo" {
   source = "./modules/image-repo"
   # Repos nested too deeply have no folder to go in; the precondition on
@@ -21,16 +40,18 @@ module "repo" {
   # file's values share a type, and lookup's default must match that type.
   catalog_source = try(each.value.source, local.repo_meta[each.key].name)
 
-  # Merged in order, later winning: the subscribed overlays/ files as listed,
-  # then the repo's own overlay. Unknown names are skipped here and reported
-  # by the precondition on output.repo_ids.
-  overlays = concat(
-    [for n in local.subscriptions[each.key].overlays : local.common_overlays[n] if contains(keys(local.common_overlays), n)],
-    can(each.value.overlay) ? [each.value.overlay] : [],
-  )
-  dev_overlays = concat(
-    [for n in local.subscriptions[each.key].dev_overlays : local.common_overlays[n] if contains(keys(local.common_overlays), n)],
-    can(each.value.dev_overlay) ? [each.value.dev_overlay] : [],
-  )
+  # Subscribed overlays are bound, not merged, so they and the repo's own
+  # overlay must not conflict; repos.tf checks that at plan time. Unknown
+  # names are skipped here and reported by the precondition on output.repo_ids.
+  shared_overlay_ids = {
+    for n in distinct(local.subscriptions[each.key].overlays) : n => chainguard_image_overlay.shared[n].id
+    if contains(keys(local.common_overlays), n)
+  }
+  shared_dev_overlay_ids = {
+    for n in distinct(local.subscriptions[each.key].dev_overlays) : n => chainguard_image_overlay.shared[n].id
+    if contains(keys(local.common_overlays), n)
+  }
+  overlay      = try(each.value.overlay, null)
+  dev_overlay  = try(each.value.dev_overlay, null)
   tag_overlays = try(each.value.tag_overlays, {})
 }
