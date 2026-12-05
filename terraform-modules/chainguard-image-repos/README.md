@@ -65,7 +65,7 @@ has no matching package fails to build.
 ```yaml
 # repos/python-ci.yaml
 overlay:
-  packages: ["py{{major}}.{{minor}}-cryptography"]
+  packages: ["py{{major}}.{{minor}}-pytest"]
 ```
 
 Set `tag_overlays` to customize individual tags, on top of `overlay` and

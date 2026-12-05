@@ -3,10 +3,9 @@ source: python
 overlays: [common]
 overlay:
   # Chainguard fills in {{major}} and {{minor}} from each tag's Python version
-  # when it builds the tag, so 3.12 tags get py3.12-cryptography. Quote it:
-  # braces are YAML syntax inside [...]. A tag whose version has no such
-  # package, such as 3.15 at the time of writing, fails to build.
-  packages: [git, make, build-base, "py{{major}}.{{minor}}-cryptography"]
+  # when it builds the tag, so 3.12 tags get py3.12-pytest. Quote it: braces
+  # are YAML syntax inside [...].
+  packages: [git, make, build-base, "py{{major}}.{{minor}}-pytest"]
 tag_overlays:
   "3.10":
     packages: [py3.10-pip]
