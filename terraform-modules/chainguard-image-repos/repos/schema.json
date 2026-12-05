@@ -16,6 +16,12 @@
     "dev_overlay": {
       "description": "Custom Assembly overlay applied only to \"-dev\" tags, on top of overlay.",
       "$ref": "#/definitions/overlay"
+    },
+    "tag_overlays": {
+      "description": "Custom Assembly overlays keyed by exact tag, applied on top of overlay and dev_overlay. Quote number-like tags such as \"3.10\".",
+      "type": "object",
+      "propertyNames": { "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$" },
+      "additionalProperties": { "$ref": "#/definitions/overlay" }
     }
   },
   "definitions": {

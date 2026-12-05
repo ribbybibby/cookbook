@@ -2,3 +2,8 @@
 source: python
 overlay:
   packages: [git, make, build-base]
+tag_overlays:
+  "3.10":
+    packages: [py3.10-pip]
+  "3.13":
+    packages: [py3.13-pip]

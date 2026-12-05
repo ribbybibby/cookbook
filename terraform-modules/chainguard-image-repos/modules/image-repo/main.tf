@@ -1,10 +1,19 @@
 locals {
-  overlays = {
-    for k, o in {
-      all = { name = var.name, config = var.overlay }
-      dev = { name = "${var.name}-dev", config = var.dev_overlay }
-    } : k => o if o.config != null
-  }
+  # Overlay names must be unique in the organization. Repo names are OCI
+  # names and never contain a space, so the space-separated names of the dev
+  # and tag overlays can't collide with any repo's overlay.
+  overlays = merge(
+    var.overlay == null ? {} : {
+      all = { name = var.name, config = var.overlay, kind = "ALL", tag = null }
+    },
+    var.dev_overlay == null ? {} : {
+      dev = { name = "${var.name} dev", config = var.dev_overlay, kind = "VARIANT", tag = null }
+    },
+    {
+      for t, o in var.tag_overlays :
+      "tag:${t}" => { name = "${var.name} tag ${lower(t)}", config = o, kind = "EXACT", tag = t }
+    },
+  )
 
   packages_only = {
     for k, o in local.overlays :
@@ -55,7 +64,7 @@ resource "chainguard_image_overlay" "this" {
   })
 }
 
-# On "-dev" tags the VARIANT binding layers on top of the ALL binding.
+# Bindings matching the same tag layer ALL, then VARIANT, then EXACT.
 resource "chainguard_image_overlay_binding" "this" {
   for_each = local.overlays
 
@@ -63,7 +72,8 @@ resource "chainguard_image_overlay_binding" "this" {
   overlay_id = chainguard_image_overlay.this[each.key].id
 
   tag_selector {
-    kind         = each.key == "dev" ? "VARIANT" : "ALL"
-    variant_type = each.key == "dev" ? "DEV" : null
+    kind         = each.value.kind
+    variant_type = each.value.kind == "VARIANT" ? "DEV" : null
+    tags         = each.value.kind == "EXACT" ? [each.value.tag] : null
   }
 }

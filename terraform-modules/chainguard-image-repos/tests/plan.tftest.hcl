@@ -41,13 +41,94 @@ run "overlay_and_dev_overlay" {
     error_message = "overlay should apply to all tags"
   }
   assert {
-    condition     = chainguard_image_overlay.this["dev"].name == "python-dev" && chainguard_image_overlay.this["dev"].packages == tolist(["strace", "gdb"])
+    condition     = chainguard_image_overlay.this["dev"].name == "python dev" && chainguard_image_overlay.this["dev"].packages == tolist(["strace", "gdb"])
     error_message = "dev overlay wrong"
   }
   assert {
     condition     = chainguard_image_overlay_binding.this["dev"].tag_selector.kind == "VARIANT" && chainguard_image_overlay_binding.this["dev"].tag_selector.variant_type == "DEV"
     error_message = "dev overlay should apply to the DEV variant"
   }
+}
+
+run "tag_overlays" {
+  command = plan
+
+  module {
+    source = "./modules/image-repo"
+  }
+
+  variables {
+    name           = "python"
+    catalog_source = "python"
+    tag_overlays = {
+      "3.10"       = { packages = ["py3.10-pip"] }
+      "Latest-dev" = { environment = { TZ = "UTC" } }
+    }
+  }
+
+  assert {
+    condition     = chainguard_image_overlay.this["tag:3.10"].name == "python tag 3.10" && chainguard_image_overlay.this["tag:Latest-dev"].name == "python tag latest-dev"
+    error_message = "tag overlay names wrong"
+  }
+  assert {
+    condition     = chainguard_image_overlay_binding.this["tag:3.10"].tag_selector.kind == "EXACT" && chainguard_image_overlay_binding.this["tag:3.10"].tag_selector.tags == tolist(["3.10"]) && chainguard_image_overlay_binding.this["tag:3.10"].tag_selector.variant_type == null
+    error_message = "tag binding wrong"
+  }
+  assert {
+    condition     = chainguard_image_overlay_binding.this["tag:Latest-dev"].tag_selector.tags == tolist(["Latest-dev"])
+    error_message = "binding should keep the tag's case"
+  }
+}
+
+run "rejects_invalid_tag" {
+  command = plan
+
+  module {
+    source = "./modules/image-repo"
+  }
+
+  variables {
+    name           = "python"
+    catalog_source = "python"
+    tag_overlays   = { "-bad" = { packages = ["a"] } }
+  }
+
+  expect_failures = [var.tag_overlays]
+}
+
+run "rejects_tags_differing_by_case" {
+  command = plan
+
+  module {
+    source = "./modules/image-repo"
+  }
+
+  variables {
+    name           = "python"
+    catalog_source = "python"
+    tag_overlays = {
+      "latest" = { packages = ["a"] }
+      "LATEST" = { packages = ["a"] }
+    }
+  }
+
+  expect_failures = [var.tag_overlays]
+}
+
+run "rejects_empty_tag_overlay" {
+  command = plan
+
+  module {
+    source = "./modules/image-repo"
+  }
+
+  variables {
+    name           = "python"
+    catalog_source = "python"
+    tag_overlays   = { "latest" = {} }
+  }
+
+  expect_failures = [var.tag_overlays]
 }
 
 run "dev_overlay_only" {

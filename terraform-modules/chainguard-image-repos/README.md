@@ -48,6 +48,18 @@ overlay:
   packages: [git, make, build-base]
 ```
 
+Set `tag_overlays` to customize individual tags, on top of `overlay` and
+`dev_overlay`. Quote tags that look like numbers: YAML reads an unquoted
+`3.10` as the number 3.1, so `terraform plan` rejects it.
+
+```yaml
+tag_overlays:
+  "3.10":
+    packages: [py3.10-pip]
+  "3.13":
+    packages: [py3.13-pip]
+```
+
 Each overlay sets at least one of:
 
 | Field | Description |
@@ -85,8 +97,17 @@ calls `modules/image-repo` for each. The submodule creates a
 `chainguard_image_repo` that syncs from `source`. The provider's repo resource
 has no overlay argument, so each overlay that is set becomes a
 `chainguard_image_overlay` and a `chainguard_image_overlay_binding`:
-`overlay` is named after the repo and bound to all tags, `dev_overlay` is
-named `<repo>-dev` and bound to the `DEV` variant.
+
+| Field | Overlay name | Bound to |
+|---|---|---|
+| `overlay` | `<repo>` | all tags |
+| `dev_overlay` | `<repo> dev` | the `DEV` variant |
+| `tag_overlays` | `<repo> tag <tag>` | that exact tag |
+
+Where several match a tag they layer in that order. Overlay names must be
+unique in the organization; repo names are OCI names and never contain a
+space, so the dev and tag overlay names can't collide with another repo's.
+Overlay names are lowercase, so tags differing only by case are rejected.
 
 An overlay that only sets `packages` uses the provider's `packages` argument;
 anything else is sent as a JSON `config`.
@@ -119,9 +140,11 @@ terraform test
 | `catalog_source` | Catalog image to sync from; `source` is reserved in module blocks |
 | `overlay` | Overlay applied to every tag; omit for none |
 | `dev_overlay` | Overlay applied to `-dev` tags only; omit for none |
+| `tag_overlays` | Map of exact tag to overlay |
 
 | Output | Description |
 |---|---|
 | `id` | Repo UIDP |
 | `overlay_id` | UIDP of `overlay`, or null if unset |
 | `dev_overlay_id` | UIDP of `dev_overlay`, or null if unset |
+| `tag_overlay_ids` | UIDPs of `tag_overlays`, keyed by tag |
