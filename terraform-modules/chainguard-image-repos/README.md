@@ -1,4 +1,4 @@
-# Chainguard image repos with Custom Assembly overlays — Terraform example
+# Chainguard Images - Terraform example
 
 An example of using Terraform to manage the provisioning and customization of
 images in your Chainguard organization. Images and their customizations are
