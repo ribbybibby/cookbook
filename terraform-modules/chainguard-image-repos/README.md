@@ -62,6 +62,8 @@ one:
 source: python
 ```
 
+### Folders
+
 Images can be nested in folders up to three levels deep. Each directory under
 `repos/` becomes a folder in the organization, and the image's path includes
 it:
