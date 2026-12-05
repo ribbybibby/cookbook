@@ -28,13 +28,18 @@ modules/overlay-config/ # validates an overlay and builds its API arguments
 
 ## Adding images
 
-Add a YAML file under `repos/` named after the image. An empty file syncs the
-catalog image of the same name:
+Add a YAML file under `repos/` named after the image. It syncs the catalog
+image of the same name, and most images also subscribe to the `common`
+overlay, which [Customizing images](#customizing-images) explains:
 
 ```yaml
-# repos/haproxy.yaml
+# repos/node.yaml
 # yaml-language-server: $schema=./schema.json
+overlays: [common]
 ```
+
+An empty file, such as `repos/haproxy.yaml`, syncs the catalog image
+unchanged.
 
 For a custom-named image, set `source` to the catalog image it syncs from.
 This lets you keep several differently customized images built from the same
