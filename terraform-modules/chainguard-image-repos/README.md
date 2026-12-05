@@ -56,6 +56,18 @@ overlay:
   packages: [git, make, build-base]
 ```
 
+For packages named after a language version, write `{{major}}` and
+`{{minor}}` in the package name. Chainguard fills them in from each tag's
+version when it builds the tag, so one overlay covers every version. Quote
+the name, because braces are YAML syntax inside `[...]`. A tag whose version
+has no matching package fails to build.
+
+```yaml
+# repos/python-ci.yaml
+overlay:
+  packages: ["py{{major}}.{{minor}}-cryptography"]
+```
+
 Set `tag_overlays` to customize individual tags, on top of `overlay` and
 `dev_overlay`. Quote tags that look like numbers: YAML reads an unquoted
 `3.10` as the number 3.1, so `terraform plan` rejects it.
