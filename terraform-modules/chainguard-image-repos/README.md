@@ -1,17 +1,12 @@
 # Chainguard image repos with Custom Assembly overlays — Terraform example
 
-A layout for a platform team that manages a Chainguard organization's image
-repos in Terraform and lets developers add and customize images without
-writing any. The platform team defines common overlays once; developers add a
-file per repo that subscribes to them, with a dedicated overlay only where a
-repo needs something of its own.
+An example of using Terraform to manage the provisioning and customization of
+images in your Chainguard organization. Images and their customizations are
+declared in YAML files, so adding or changing one is a pull request rather
+than a Terraform change.
 
 ```
-overlays/               # platform team: common overlays repos subscribe to
-  common.yaml           # organization defaults most repos subscribe to
-  debug-tools.yaml
-  schema.json
-repos/                  # developers: one YAML file per repo
+repos/                  # one YAML file per image
   custom/team/python.yaml
   custom-images/python.yaml
   go-fips.yaml
@@ -20,21 +15,68 @@ repos/                  # developers: one YAML file per repo
   perl.yaml
   python-ci.yaml        # source: python
   schema.json
+overlays/               # customizations that images subscribe to
+  common.yaml           # configuration common to most images
+  debug-tools.yaml
+  schema.json
 repos.tf                # loads and validates repos/ and overlays/
 folders.tf              # creates folders for directories under repos/
-main.tf                 # creates common overlays, calls the submodule per repo
-modules/image-repo/     # one repo, its own overlays and its bindings
+main.tf                 # creates overlays, calls the submodule per image
+modules/image-repo/     # one image repo, its own overlays and its bindings
 modules/overlay-config/ # validates an overlay and builds its API arguments
 ```
 
-Overlays are written in the API's `CustomOverlay` shape, the same shape
-`chainctl images overlays create -f` accepts.
+## Adding images
 
-## 1. Define common overlays
+Add a YAML file under `repos/` named after the image. An empty file syncs the
+catalog image of the same name:
 
-Each file in `overlays/` is one overlay. `overlays/common.yaml` holds the
-organization's defaults, such as the corporate CA certificate and the internal
-APK mirror, so most repos need nothing else:
+```yaml
+# repos/haproxy.yaml
+# yaml-language-server: $schema=./schema.json
+```
+
+For a custom-named image, set `source` to the catalog image it syncs from.
+This lets you keep several differently customized images built from the same
+one:
+
+```yaml
+# repos/python-ci.yaml
+source: python
+```
+
+Images can be nested in folders up to three levels deep. Each directory under
+`repos/` becomes a folder in the organization, and the image's path includes
+it:
+
+| File | Image |
+|---|---|
+| `repos/perl.yaml` | `cgr.dev/<organization>/perl` |
+| `repos/custom-images/python.yaml` | `cgr.dev/<organization>/custom-images/python` |
+| `repos/custom/team/python.yaml` | `cgr.dev/<organization>/custom/team/python` |
+
+The folder names `charts/` and `iamguarded-charts/` are reserved, because
+Chainguard uses them for Helm charts; Terraform can't take over a folder that
+already exists. Add any other existing top-level folders in your organization,
+which `chainctl iam folders list <organization>` shows, to
+`var.reserved_folders`. Image and folder names are lowercase letters and
+digits separated by single `.`, `_` or `-`.
+
+Folders also scope access: a pull token or role-binding created at a folder
+covers that folder and those inside it, and nothing above or beside it.
+Pulls, mirrors and Dockerfiles must include the folder path.
+
+## Customizing images
+
+Images are customized with Custom Assembly overlays, written in the API's
+`CustomOverlay` shape, the same shape `chainctl images overlays create -f`
+accepts.
+
+### Define overlays
+
+Define shared overlays in `overlays/`, one per file. `overlays/common.yaml`
+holds the configuration that should be common to most images, such as the
+corporate CA certificate and the internal APK mirror:
 
 ```yaml
 # overlays/common.yaml
@@ -55,48 +97,37 @@ contents:
 ```
 
 The certificate and mirror are commented out in the example file because
-they are specific to each organization; fill them in with real values. Add
-further files for other shared needs, such as `overlays/debug-tools.yaml`:
+they are specific to each organization; fill them in with real values. Other
+files cover narrower needs, such as `overlays/debug-tools.yaml`:
 
 ```yaml
 contents:
   packages: [strace, gdb]
 ```
 
-## 2. Subscribe repos to them
+### Bind overlays to images
 
-Add a file to `repos/` named after the repo, and list the common overlays it
-takes. `overlays:` applies them to every tag, and `dev_overlays:` to the
-`-dev` tags only:
+List the overlays an image takes in its file. `overlays:` binds them to every
+tag, and `dev_overlays:` to the `-dev` tags only:
 
 ```yaml
 # repos/perl.yaml
-# yaml-language-server: $schema=./schema.json
 overlays: [common]
 dev_overlays: [debug-tools]
 ```
 
-Nothing applies unless a repo subscribes, so an empty file syncs the catalog
-image of the same name unchanged:
+Nothing applies unless an image subscribes, so an image with no overlays is
+the catalog image unchanged.
 
-```yaml
-# repos/haproxy.yaml
-# yaml-language-server: $schema=./schema.json
-```
+### Repo-specific configuration
 
-Set `source` when the repo name differs from the catalog image, for example
-to keep several differently customized repos built from the same image.
-
-## 3. Add repo-specific configuration
-
-For something only one repo needs, give it a dedicated overlay in its own
+For something only one image needs, define a repo-specific overlay in its own
 file: `overlay` for every tag, `dev_overlay` for the `-dev` tags, and
-`tag_overlays` for individual tags. They apply alongside the common overlays
+`tag_overlays` for individual tags. They apply alongside the shared overlays
 it subscribes to.
 
 ```yaml
 # repos/python-ci.yaml
-# yaml-language-server: $schema=./schema.json
 source: python
 overlays: [common]
 overlay:
@@ -117,23 +148,23 @@ no matching package fails to build.
 Quote tags that look like numbers in `tag_overlays`: YAML reads an unquoted
 `3.10` as the number 3.1, so `terraform plan` rejects it.
 
-## Combining overlays
+### How overlays combine
 
-A repo's common overlays and its own `overlay` are separate bindings on the
+An image's shared overlays and its own `overlay` are separate bindings on the
 same tags, so the API requires them to combine the same way in any order.
 Packages and runtime repositories add up, and the same key set to the same
-value is fine, but a key set to different values is rejected. A repo can't
-override what a common overlay sets: it either takes the common overlay or
-doesn't subscribe. `terraform plan` reports such conflicts, and a repo
-listing an overlay twice, before the API does.
+value is fine, but a key set to different values is rejected. An image can't
+override what a shared overlay sets: it either takes the overlay or doesn't
+subscribe. `terraform plan` reports such conflicts, and an image listing an
+overlay twice, before the API does.
 
 Where overlays of different kinds match a tag they layer in order: those
 bound to every tag, then `-dev`, then the exact tag.
 
-Changing a common overlay replaces that one overlay and its bindings, so the
-plan lists every repo that subscribes to it. The `effective_overlays` output
-shows what each repo gets from all its bound overlays combined, and from
-which files.
+Changing a shared overlay replaces that one overlay and its bindings, so the
+plan lists every image that subscribes to it. The `effective_overlays`
+output shows what each image gets from all its bound overlays combined, and
+from which files.
 
 ## Overlay fields
 
@@ -166,32 +197,6 @@ at `schema.json`, so fields autocomplete and typos are flagged as you type.
 Unknown keys also fail `terraform plan`, because Terraform would otherwise
 drop them silently.
 
-## Folders
-
-Directories under `repos/` become folders in the organization, and a file in
-a directory becomes a repo in that folder:
-
-| File | Repo |
-|---|---|
-| `repos/perl.yaml` | `cgr.dev/<organization>/perl` |
-| `repos/custom-images/python.yaml` | `cgr.dev/<organization>/custom-images/python` |
-| `repos/custom/team/python.yaml` | `cgr.dev/<organization>/custom/team/python` |
-
-Folders scope access: a pull token or role-binding created at a folder covers
-that folder and those inside it, and nothing above or beside it. Pulls,
-mirrors and Dockerfiles must include the folder path.
-
-Repos can be nested at most three folders deep. Repo, folder and common
-overlay names are lowercase letters and digits separated by single `.`, `_`
-or `-`.
-
-Terraform creates every folder it finds and can't adopt one that already
-exists, so `var.reserved_folders` lists top-level folders that exist outside
-this configuration and `terraform plan` rejects directories with those names.
-It defaults to `charts` and `iamguarded-charts`, which Chainguard uses for
-Helm charts; add your organization's other folders, which
-`chainctl iam folders list <organization>` shows.
-
 ## Workflow
 
 Developers change files in `repos/` through pull requests. CI runs
@@ -214,13 +219,13 @@ terraform apply -var organization=example.com
 and the directory as its folder, and every `overlays/*.yaml`. `folders.tf`
 creates each folder as a `chainguard_group`, one resource per level because
 Terraform can't nest a `for_each` resource under its own instances.
-`main.tf` creates each common overlay once and calls `modules/image-repo` for
-each repo, which creates the `chainguard_image_repo`, the repo's own
+`main.tf` creates each shared overlay once and calls `modules/image-repo` for
+each image, which creates the `chainguard_image_repo`, the image's own
 overlays, and a `chainguard_image_overlay_binding` for each:
 
 | Overlay | Name | Bound to |
 |---|---|---|
-| `overlays/<name>.yaml` | `_<name>` | every subscribing repo |
+| `overlays/<name>.yaml` | `_<name>` | every subscribing image |
 | `overlay` | `<path>` | all tags |
 | `dev_overlay` | `<path> dev` | the `DEV` variant |
 | `tag_overlays` | `<path> tag <tag>` | that exact tag |
@@ -251,15 +256,15 @@ terraform test
 ## Known gaps
 
 - Deleting a `chainguard_image_repo` is a no-op in the provider. Deleting a
-  file from `repos/` destroys the repo's overlays and bindings but leaves the
+  file from `repos/` destroys the image's overlays and bindings but leaves the
   repo; delete it with
   `chainctl images repos delete <repo> --parent <organization>/<folder>`.
 - A folder can't be deleted while it contains repos, so removing a
   directory's last file fails to destroy the folder until its repos are
   deleted as above.
 - The provider replaces an overlay whenever its content changes, and every
-  binding to it with it, so even a small edit to a common overlay touches
-  each subscribing repo in the plan.
+  binding to it with it, so even a small edit to a shared overlay touches
+  each subscribing image in the plan.
 - `active_tags`, `bundles`, `tier`, `readme` and `description` are ignored
   after creation because the catalog sync manages them.
 
