@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=./schema.json
 source: python
-overlays:
+bindings:
   - common
 overlay:
   contents:
@@ -11,11 +11,10 @@ overlay:
       # Chainguard fills in {{major}} and {{minor}} from each tag's Python
       # version when it builds the tag, so 3.12 tags get py3.12-pytest.
       - py{{major}}.{{minor}}-pytest
-tag_overlays:
+tag_bindings:
   "3.10":
-    contents:
-      packages:
-        - py3.10-pip
+    - pip
+tag_overlays:
   "3.13":
     contents:
       packages:

@@ -17,8 +17,13 @@ locals {
   )
 
   shared_bindings = merge(
-    { for n, id in var.shared_overlay_ids : "all:${n}" => { overlay_id = id, kind = "ALL" } },
-    { for n, id in var.shared_dev_overlay_ids : "dev:${n}" => { overlay_id = id, kind = "VARIANT" } },
+    { for n, id in var.shared_overlay_ids : "all:${n}" => { overlay_id = id, kind = "ALL", tag = null } },
+    { for n, id in var.shared_dev_overlay_ids : "dev:${n}" => { overlay_id = id, kind = "VARIANT", tag = null } },
+    merge([
+      for t, ids in var.shared_tag_overlay_ids : {
+        for n, id in ids : "tag:${t}:${n}" => { overlay_id = id, kind = "EXACT", tag = t }
+      }
+    ]...),
   )
 }
 
@@ -84,5 +89,6 @@ resource "chainguard_image_overlay_binding" "shared" {
   tag_selector {
     kind         = each.value.kind
     variant_type = each.value.kind == "VARIANT" ? "DEV" : null
+    tags         = each.value.kind == "EXACT" ? [each.value.tag] : null
   }
 }

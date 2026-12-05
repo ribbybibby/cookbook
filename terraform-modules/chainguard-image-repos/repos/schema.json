@@ -12,18 +12,31 @@
       "description": "Catalog image to sync from. Defaults to the filename.",
       "type": "string"
     },
-    "overlays": {
-      "description": "Names of common overlays in overlays/ to bind to every tag of this repo. They must not set a key to a different value than each other or overlay. Not to be confused with overlay, which is an overlay itself.",
+    "bindings": {
       "type": "array",
       "items": {
         "type": "string"
-      }
+      },
+      "description": "Shared overlays from overlays/ to bind to every tag, by filename. They must not set a key to a different value than each other or overlay."
     },
-    "dev_overlays": {
-      "description": "Names of common overlays in overlays/ to bind to this repo's \"-dev\" tags. They must not set a key to a different value than each other or dev_overlay.",
+    "dev_bindings": {
       "type": "array",
       "items": {
         "type": "string"
+      },
+      "description": "Shared overlays from overlays/ to bind to \"-dev\" tags, by filename. They must not set a key to a different value than each other or dev_overlay."
+    },
+    "tag_bindings": {
+      "description": "Shared overlays from overlays/ to bind to exact tags: tag to list of filenames. Quote number-like tags such as \"3.10\". An overlay can be bound to a repo only once.",
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$"
+      },
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
       }
     },
     "overlay": {

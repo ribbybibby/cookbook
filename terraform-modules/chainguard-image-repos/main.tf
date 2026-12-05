@@ -40,16 +40,22 @@ module "repo" {
   # file's values share a type, and lookup's default must match that type.
   catalog_source = try(each.value.source, local.repo_meta[each.key].name)
 
-  # Subscribed overlays are bound, not merged, so they and the repo's own
-  # overlay must not conflict; repos.tf checks that at plan time. Unknown
-  # names are skipped here and reported by the precondition on output.repo_ids.
+  # Shared overlays are bound, not merged, so they and the repo's own overlays
+  # must not conflict; repos.tf checks that at plan time. Unknown names are
+  # skipped here and reported by the precondition on output.repo_ids.
   shared_overlay_ids = {
-    for n in distinct(local.subscriptions[each.key].overlays) : n => chainguard_image_overlay.shared[n].id
+    for n in distinct(local.bindings[each.key].all) : n => chainguard_image_overlay.shared[n].id
     if contains(keys(local.common_overlays), n)
   }
   shared_dev_overlay_ids = {
-    for n in distinct(local.subscriptions[each.key].dev_overlays) : n => chainguard_image_overlay.shared[n].id
+    for n in distinct(local.bindings[each.key].dev) : n => chainguard_image_overlay.shared[n].id
     if contains(keys(local.common_overlays), n)
+  }
+  shared_tag_overlay_ids = {
+    for t, names in local.bindings[each.key].tag : t => {
+      for n in distinct(names) : n => chainguard_image_overlay.shared[n].id
+      if contains(keys(local.common_overlays), n)
+    }
   }
   overlay      = try(each.value.overlay, null)
   dev_overlay  = try(each.value.dev_overlay, null)

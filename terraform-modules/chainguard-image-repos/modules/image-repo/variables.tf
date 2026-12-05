@@ -42,6 +42,17 @@ variable "shared_dev_overlay_ids" {
   default     = {}
 }
 
+variable "shared_tag_overlay_ids" {
+  description = "UIDPs of shared overlays to bind to exact tags: tag => stable name => UIDP. Those on one tag must not conflict with each other or with that tag's entry in tag_overlays."
+  type        = map(map(string))
+  default     = {}
+
+  validation {
+    condition     = alltrue([for t in keys(var.shared_tag_overlay_ids) : can(regex("^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$", t))])
+    error_message = "shared_tag_overlay_ids keys must be valid OCI tags."
+  }
+}
+
 # Overlays are passed through untyped and checked by modules/overlay-config,
 # the only place the overlay type is declared. Typing them here as well would
 # repeat it three times, since Terraform has no type aliases.

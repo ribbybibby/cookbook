@@ -188,6 +188,7 @@ run "shared_bindings" {
   variables {
     shared_overlay_ids     = { common = "0123456789abcdef0123456789abcdef01234567/aaaaaaaaaaaaaaaa" }
     shared_dev_overlay_ids = { debug-tools = "0123456789abcdef0123456789abcdef01234567/bbbbbbbbbbbbbbbb" }
+    shared_tag_overlay_ids = { "3.10" = { pip = "0123456789abcdef0123456789abcdef01234567/cccccccccccccccc" } }
   }
 
   assert {
@@ -203,6 +204,28 @@ run "shared_bindings" {
     )
     error_message = "shared bindings wrong"
   }
+  assert {
+    condition = (
+      chainguard_image_overlay_binding.shared["tag:3.10:pip"].overlay_id == "0123456789abcdef0123456789abcdef01234567/cccccccccccccccc" &&
+      chainguard_image_overlay_binding.shared["tag:3.10:pip"].tag_selector.kind == "EXACT" &&
+      chainguard_image_overlay_binding.shared["tag:3.10:pip"].tag_selector.tags == tolist(["3.10"])
+    )
+    error_message = "shared tag binding wrong"
+  }
+}
+
+run "rejects_invalid_shared_tag" {
+  command = plan
+
+  module {
+    source = "./modules/image-repo"
+  }
+
+  variables {
+    shared_tag_overlay_ids = { "-bad" = { pip = "0123456789abcdef0123456789abcdef01234567/cccccccccccccccc" } }
+  }
+
+  expect_failures = [var.shared_tag_overlay_ids]
 }
 
 run "overlay_name_and_parent" {

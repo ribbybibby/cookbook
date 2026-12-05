@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=./schema.json
-overlays:
+bindings:
   - common
-dev_overlays:
+dev_bindings:
   - debug-tools
 overlay:
   contents:

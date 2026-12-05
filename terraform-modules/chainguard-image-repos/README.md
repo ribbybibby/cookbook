@@ -16,9 +16,10 @@ repos/                  # one YAML file per image
   perl.yaml
   python-ci.yaml        # source: python
   schema.json
-overlays/               # customizations that images subscribe to
+overlays/               # shared overlays that images bind
   common.yaml           # configuration common to most images
   debug-tools.yaml
+  pip.yaml
   schema.json
 repos.tf                # loads and validates repos/ and overlays/
 folders.tf              # creates folders for directories under repos/
@@ -30,13 +31,13 @@ modules/overlay-config/ # validates an overlay and builds its API arguments
 ## Adding images
 
 Add a YAML file under `repos/` named after the image. It syncs the catalog
-image of the same name, and most images also subscribe to the `common`
+image of the same name, and most images also bind the `common`
 overlay, which [Customizing images](#customizing-images) explains:
 
 ```yaml
 # repos/memcached.yaml
 # yaml-language-server: $schema=./schema.json
-overlays:
+bindings:
   - common
 ```
 
@@ -114,31 +115,42 @@ contents:
 
 ### Bind overlays to images
 
-List the overlays an image takes in its file. `overlays:` binds them to every
-tag, and `dev_overlays:` to the `-dev` tags only:
+List the shared overlays an image takes in its file, by filename.
+`bindings:` binds them to every tag, and `dev_bindings:` to the `-dev` tags
+only:
 
 ```yaml
 # repos/perl.yaml
-overlays:
+bindings:
   - common
-dev_overlays:
+dev_bindings:
   - debug-tools
 ```
 
-Nothing applies unless an image subscribes, so an image with no overlays is
-the catalog image unchanged.
+`tag_bindings:` binds them to individual tags:
+
+```yaml
+# repos/python-ci.yaml
+tag_bindings:
+  "3.10":
+    - pip
+```
+
+An overlay can be bound to an image only once, so the same name can't appear
+in more than one of these. Nothing applies unless an image binds it, so an
+image with no bindings is the catalog image unchanged.
 
 ### Repo-specific configuration
 
 For something only one image needs, define a repo-specific overlay in its own
 file: `overlay` for every tag, `dev_overlay` for the `-dev` tags, and
 `tag_overlays` for individual tags. They apply alongside the shared overlays
-it subscribes to.
+bound with the same selector.
 
 ```yaml
 # repos/python-ci.yaml
 source: python
-overlays:
+bindings:
   - common
 overlay:
   contents:
@@ -148,10 +160,10 @@ overlay:
       - build-base
       - py{{major}}.{{minor}}-pytest
 tag_overlays:
-  "3.10":
+  "3.13":
     contents:
       packages:
-        - py3.10-pip
+        - py3.13-pip
 ```
 
 For packages named after a language version, write `{{major}}` and
@@ -160,8 +172,8 @@ version when it builds the tag, so 3.12 tags get `py3.12-pytest`. A tag
 whose version has no matching package fails to build. In a `[...]` list the
 name needs quoting, because braces are YAML syntax there.
 
-Quote tags that look like numbers in `tag_overlays`: YAML reads an unquoted
-`3.10` as the number 3.1, so `terraform plan` rejects it.
+Quote tags that look like numbers in `tag_overlays` and `tag_bindings`: YAML
+reads an unquoted `3.10` as the number 3.1, so `terraform plan` rejects it.
 
 ### How overlays combine
 
@@ -170,14 +182,14 @@ same tags, so the API requires them to combine the same way in any order.
 Packages and runtime repositories add up, and the same key set to the same
 value is fine, but a key set to different values is rejected. An image can't
 override what a shared overlay sets: it either takes the overlay or doesn't
-subscribe. `terraform plan` reports such conflicts, and an image listing an
-overlay twice, before the API does.
+bind it. `terraform plan` reports such conflicts, and an overlay bound to an
+image twice, before the API does.
 
 Where overlays of different kinds match a tag they layer in order: those
 bound to every tag, then `-dev`, then the exact tag.
 
 Changing a shared overlay replaces that one overlay and its bindings, so the
-plan lists every image that subscribes to it. The `effective_overlays`
+plan lists every image that binds it. The `effective_overlays`
 output shows what each image gets from all its bound overlays combined, and
 from which files.
 
@@ -240,7 +252,7 @@ overlays, and a `chainguard_image_overlay_binding` for each:
 
 | Overlay | Name | Bound to |
 |---|---|---|
-| `overlays/<name>.yaml` | `_<name>` | every subscribing image |
+| `overlays/<name>.yaml` | `_<name>` | every image that binds it |
 | `overlay` | `<path>` | all tags |
 | `dev_overlay` | `<path> dev` | the `DEV` variant |
 | `tag_overlays` | `<path> tag <tag>` | that exact tag |
@@ -279,7 +291,7 @@ terraform test
   deleted as above.
 - The provider replaces an overlay whenever its content changes, and every
   binding to it with it, so even a small edit to a shared overlay touches
-  each subscribing image in the plan.
+  each image that binds it in the plan.
 - `active_tags`, `bundles`, `tier`, `readme` and `description` are ignored
   after creation because the catalog sync manages them.
 
@@ -297,6 +309,7 @@ terraform test
 | `tag_overlays` | Map of exact tag to overlay |
 | `shared_overlay_ids` | Shared overlays to bind to every tag, by name |
 | `shared_dev_overlay_ids` | Shared overlays to bind to `-dev` tags, by name |
+| `shared_tag_overlay_ids` | Shared overlays to bind to exact tags: tag, then name |
 
 | Output | Description |
 |---|---|

@@ -9,12 +9,12 @@ output "repo_ids" {
 
   precondition {
     condition     = length(local.unquoted_tags) == 0
-    error_message = "Quote number-like tags in tag_overlays, e.g. \"3.10\": rather than 3.10:, or YAML reads them as numbers. Found, as YAML read them: ${join(", ", local.unquoted_tags)}."
+    error_message = "Quote number-like tags in tag_overlays and tag_bindings, e.g. \"3.10\": rather than 3.10:, or YAML reads them as numbers. Found, as YAML read them: ${join(", ", local.unquoted_tags)}."
   }
 
   precondition {
-    condition     = length(local.bad_subscriptions) == 0
-    error_message = "overlays: and dev_overlays: must list names of files in overlays/: ${join(", ", local.bad_subscriptions)}."
+    condition     = length(local.bad_bindings) == 0
+    error_message = "bindings:, dev_bindings: and tag_bindings: must list names of files in overlays/: ${join(", ", local.bad_bindings)}."
   }
 
   precondition {
@@ -33,8 +33,8 @@ output "repo_ids" {
   }
 
   precondition {
-    condition     = length(local.duplicate_subscriptions) == 0
-    error_message = "An overlay can be bound to a repo only once: ${join("; ", local.duplicate_subscriptions)}."
+    condition     = length(local.duplicate_bindings) == 0
+    error_message = "An overlay can be bound to a repo only once: ${join("; ", local.duplicate_bindings)}."
   }
 
   precondition {
@@ -54,7 +54,7 @@ output "shared_overlay_ids" {
 }
 
 output "effective_overlays" {
-  description = "Per repo path, what the untagged (overlay) and -dev (dev_overlay) images get from all bound overlays combined, and which files it comes from. tag_overlays apply on top."
+  description = "Per repo path and selector (all, dev, or tag <tag>), what the images get from all overlays bound with that selector combined, and which files they come from. dev and tag selectors layer on top of all."
   value       = local.effective
 }
 

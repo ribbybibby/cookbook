@@ -8,26 +8,34 @@ locals {
     trimsuffix(f, ".yaml") => file("${path.module}/repos/${f}")
   }
 
-  # overlays/<name>.yaml holds a common overlay that repos subscribe to by
-  # name with overlays: or dev_overlays:.
+  # overlays/<name>.yaml holds a shared overlay that repos bind by name with
+  # bindings:, dev_bindings: or tag_bindings:.
   common_overlays = {
     for f in fileset("${path.module}/overlays", "*.yaml") :
     trimsuffix(f, ".yaml") => yamldecode(
       length(regexall("(?m)^[ \\t]*[^#\\s]", file("${path.module}/overlays/${f}"))) == 0 ? "{}" : file("${path.module}/overlays/${f}")
     )
   }
-  subscriptions = {
+  bindings = {
     for p, r in local.repos : p => {
-      overlays     = try(tolist(r.overlays), [])
-      dev_overlays = try(tolist(r.dev_overlays), [])
+      all = try(tolist(r.bindings), [])
+      dev = try(tolist(r.dev_bindings), [])
+      tag = { for t, names in try(r.tag_bindings, {}) : t => try(tolist(names), []) }
     }
   }
-  bad_subscriptions = flatten([
-    for p, r in local.repos : [
-      for k in ["overlays", "dev_overlays"] : (
-        can(tolist(r[k])) ? [for n in r[k] : "repos/${p}.yaml: ${k}: ${n}" if !contains(keys(local.common_overlays), n)] : ["repos/${p}.yaml: ${k} must be a list of names"]
-      ) if contains(keys(r), k)
-    ]
+  bad_bindings = flatten([
+    for p, r in local.repos : concat(
+      flatten([
+        for k in ["bindings", "dev_bindings"] : (
+          can(tolist(r[k])) ? [for n in r[k] : "repos/${p}.yaml: ${k}: ${n}" if !contains(keys(local.common_overlays), n)] : ["repos/${p}.yaml: ${k} must be a list of names"]
+        ) if contains(keys(r), k)
+      ]),
+      flatten([
+        for t, names in try(r.tag_bindings, {}) : (
+          can(tolist(names)) ? [for n in names : "repos/${p}.yaml: tag_bindings.${t}: ${n}" if !contains(keys(local.common_overlays), n)] : ["repos/${p}.yaml: tag_bindings.${t} must be a list of names"]
+        )
+      ]),
+    )
   ])
 
   repos = {
@@ -62,13 +70,14 @@ locals {
     [for n in keys(local.common_overlays) : "overlays/${n}.yaml" if !can(regex("^[a-z0-9]+([._-][a-z0-9]+)*$", n))],
   )
 
-  # An overlay can be bound to a given repo only once.
-  duplicate_subscriptions = flatten([
-    for p, s in local.subscriptions : concat(
-      [for n in distinct(s.overlays) : "repos/${p}.yaml: ${n} is listed twice in overlays" if length([for x in s.overlays : x if x == n]) > 1],
-      [for n in distinct(s.dev_overlays) : "repos/${p}.yaml: ${n} is listed twice in dev_overlays" if length([for x in s.dev_overlays : x if x == n]) > 1],
-      [for n in distinct(s.overlays) : "repos/${p}.yaml: ${n} is in both overlays and dev_overlays" if contains(s.dev_overlays, n)],
-    )
+  # An overlay can be bound to a given repo only once, across all of
+  # bindings, dev_bindings and tag_bindings.
+  duplicate_bindings = flatten([
+    for p, b in local.bindings : [
+      for n in distinct(concat(b.all, b.dev, flatten(values(b.tag)))) :
+      "repos/${p}.yaml: ${n} is bound more than once"
+      if length([for x in concat(b.all, b.dev, flatten(values(b.tag))) : x if x == n]) > 1
+    ]
   ])
 
   # Overlays bound with the same selector must merge commutatively: the API
@@ -89,6 +98,9 @@ locals {
         } : k => v if v != null
       }
     ]...),
+    merge([
+      for p, r in local.repos : { for t, o in try(r.tag_overlays, {}) : "repos/${p}.yaml tag_overlays.${t}" => o }
+    ]...),
   )
   normalized = {
     for at, x in local.overlay_sources : at => {
@@ -107,16 +119,24 @@ locals {
     }
   }
   members = {
-    for p, r in local.repos : p => {
-      overlay = concat(
-        [for n in distinct(local.subscriptions[p].overlays) : "overlays/${n}.yaml" if contains(keys(local.common_overlays), n)],
-        can(r.overlay) ? ["repos/${p}.yaml overlay"] : [],
-      )
-      dev_overlay = concat(
-        [for n in distinct(local.subscriptions[p].dev_overlays) : "overlays/${n}.yaml" if contains(keys(local.common_overlays), n)],
-        can(r.dev_overlay) ? ["repos/${p}.yaml dev_overlay"] : [],
-      )
-    }
+    for p, r in local.repos : p => merge(
+      {
+        all = concat(
+          [for n in distinct(local.bindings[p].all) : "overlays/${n}.yaml" if contains(keys(local.common_overlays), n)],
+          can(r.overlay) ? ["repos/${p}.yaml overlay"] : [],
+        )
+        dev = concat(
+          [for n in distinct(local.bindings[p].dev) : "overlays/${n}.yaml" if contains(keys(local.common_overlays), n)],
+          can(r.dev_overlay) ? ["repos/${p}.yaml dev_overlay"] : [],
+        )
+      },
+      {
+        for t in distinct(concat(keys(try(r.tag_overlays, {})), keys(local.bindings[p].tag))) : "tag ${t}" => concat(
+          [for n in distinct(try(local.bindings[p].tag[t], [])) : "overlays/${n}.yaml" if contains(keys(local.common_overlays), n)],
+          contains(keys(try(r.tag_overlays, {})), t) ? ["repos/${p}.yaml tag_overlays.${t}"] : [],
+        )
+      },
+    )
   }
   conflicts = flatten([
     for p, sel in local.members : [
@@ -135,8 +155,9 @@ locals {
     ]
   ])
 
-  # What each repo's untagged and -dev images get from their bound overlays,
-  # for review; tag_overlays apply on top.
+  # What each repo's images get from their bound overlays, per selector, for
+  # review: all tags, -dev tags, and each tag with its own bindings, which
+  # layer on top of the first two.
   effective = {
     for p, sel in local.members : p => {
       for kind, m in sel : kind => {
@@ -155,7 +176,7 @@ locals {
   # Object type conversion silently drops unknown attributes, so a misspelled
   # key would otherwise be ignored rather than rejected.
   # The allowed keys mirror the overlay type in modules/overlay-config.
-  repo_keys    = ["source", "overlays", "dev_overlays", "overlay", "dev_overlay", "tag_overlays"]
+  repo_keys    = ["source", "bindings", "dev_bindings", "tag_bindings", "overlay", "dev_overlay", "tag_overlays"]
   overlay_keys = ["contents", "environment", "annotations", "accounts", "certificates"]
   section_keys = {
     contents     = ["packages", "runtime_repositories", "runtime_keyring"]
@@ -203,7 +224,7 @@ locals {
   # keys must therefore appear quoted in the file.
   unquoted_tags = flatten([
     for p, r in local.repos : [
-      for t in keys(try(r.tag_overlays, {})) : "repos/${p}.yaml: ${t}"
+      for t in distinct(concat(keys(try(r.tag_overlays, {})), keys(try(r.tag_bindings, {})))) : "repos/${p}.yaml: ${t}"
       if can(regex("^[0-9][0-9._]*([eE][-+]?[0-9]+)?$", t)) &&
       !strcontains(local.repo_files[p], "\"${t}\"") &&
       !strcontains(local.repo_files[p], "'${t}'")
