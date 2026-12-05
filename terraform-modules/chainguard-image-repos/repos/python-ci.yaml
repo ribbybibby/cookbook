@@ -1,5 +1,6 @@
 # yaml-language-server: $schema=./schema.json
 source: python
+overlays: [common]
 overlay:
   packages: [git, make, build-base]
 tag_overlays:

@@ -15,7 +15,7 @@ repos/                  # developers: one YAML file per repo
   python-ci.yaml        # source: python
   schema.json
 overlays/               # platform team: common overlays repos subscribe to
-  corp-env.yaml
+  common.yaml           # organization defaults most repos subscribe to
   debug-tools.yaml
   schema.json
 repos.tf                # platform team: loads and validates repos/
@@ -100,6 +100,12 @@ Helm charts; add your organization's other folders, which
 its `dev_overlay`. Nothing applies unless a repo subscribes, so a repo with
 no overlays is the catalog image unchanged.
 
+`overlays/common.yaml` holds the organization's defaults, such as the
+corporate CA certificate and the internal APK mirror, so most repos need only
+`overlays: [common]`. Its certificate and mirror settings are commented out
+because they are specific to each organization; fill them in with real
+values.
+
 ```yaml
 # overlays/debug-tools.yaml
 packages: [strace, gdb]
@@ -107,6 +113,7 @@ packages: [strace, gdb]
 
 ```yaml
 # repos/perl.yaml
+overlays: [common]
 dev_overlays: [debug-tools]
 overlay:
   packages: [curl, jq]

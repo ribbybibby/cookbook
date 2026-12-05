@@ -1,8 +1,7 @@
 # yaml-language-server: $schema=./schema.json
 source: nginx
+overlays: [common]
 overlay:
-  environment:
-    TZ: UTC
   annotations:
     com.example/team: platform
     com.example/exposure: internal

@@ -1,4 +1,5 @@
 # yaml-language-server: $schema=./schema.json
+overlays: [common]
 dev_overlays: [debug-tools]
 overlay:
   packages: [curl, jq]

@@ -1,5 +1,0 @@
-# yaml-language-server: $schema=./schema.json
-environment:
-  TZ: UTC
-annotations:
-  com.example/org: example-corp

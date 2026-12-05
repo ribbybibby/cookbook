@@ -1,5 +1,5 @@
 # yaml-language-server: $schema=./schema.json
-overlays: [corp-env]
+overlays: [common]
 overlay:
   packages: [git]
   annotations:
