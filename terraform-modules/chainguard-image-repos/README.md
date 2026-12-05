@@ -11,6 +11,7 @@ repos/                  # one YAML file per image
   custom-images/python.yaml
   go-fips.yaml
   haproxy.yaml
+  memcached.yaml
   nginx-internal.yaml   # source: nginx
   perl.yaml
   python-ci.yaml        # source: python
@@ -33,9 +34,10 @@ image of the same name, and most images also subscribe to the `common`
 overlay, which [Customizing images](#customizing-images) explains:
 
 ```yaml
-# repos/node.yaml
+# repos/memcached.yaml
 # yaml-language-server: $schema=./schema.json
-overlays: [common]
+overlays:
+  - common
 ```
 
 An empty file, such as `repos/haproxy.yaml`, syncs the catalog image
@@ -105,7 +107,9 @@ files cover narrower needs, such as `overlays/debug-tools.yaml`:
 
 ```yaml
 contents:
-  packages: [strace, gdb]
+  packages:
+    - strace
+    - gdb
 ```
 
 ### Bind overlays to images
@@ -115,8 +119,10 @@ tag, and `dev_overlays:` to the `-dev` tags only:
 
 ```yaml
 # repos/perl.yaml
-overlays: [common]
-dev_overlays: [debug-tools]
+overlays:
+  - common
+dev_overlays:
+  - debug-tools
 ```
 
 Nothing applies unless an image subscribes, so an image with no overlays is
@@ -132,21 +138,27 @@ it subscribes to.
 ```yaml
 # repos/python-ci.yaml
 source: python
-overlays: [common]
+overlays:
+  - common
 overlay:
   contents:
-    packages: [git, make, build-base, "py{{major}}.{{minor}}-pytest"]
+    packages:
+      - git
+      - make
+      - build-base
+      - py{{major}}.{{minor}}-pytest
 tag_overlays:
   "3.10":
     contents:
-      packages: [py3.10-pip]
+      packages:
+        - py3.10-pip
 ```
 
 For packages named after a language version, write `{{major}}` and
 `{{minor}}` in the package name. Chainguard fills them in from each tag's
-version when it builds the tag, so 3.12 tags get `py3.12-pytest`. Quote the
-name, because braces are YAML syntax inside `[...]`. A tag whose version has
-no matching package fails to build.
+version when it builds the tag, so 3.12 tags get `py3.12-pytest`. A tag
+whose version has no matching package fails to build. In a `[...]` list the
+name needs quoting, because braces are YAML syntax there.
 
 Quote tags that look like numbers in `tag_overlays`: YAML reads an unquoted
 `3.10` as the number 3.1, so `terraform plan` rejects it.

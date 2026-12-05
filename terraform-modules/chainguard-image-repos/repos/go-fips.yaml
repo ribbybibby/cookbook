@@ -1,7 +1,9 @@
 # yaml-language-server: $schema=./schema.json
-overlays: [common]
+overlays:
+  - common
 overlay:
   contents:
-    packages: [git]
+    packages:
+      - git
   annotations:
     com.example/team: platform

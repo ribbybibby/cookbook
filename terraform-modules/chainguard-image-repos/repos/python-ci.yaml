@@ -1,16 +1,22 @@
 # yaml-language-server: $schema=./schema.json
 source: python
-overlays: [common]
+overlays:
+  - common
 overlay:
   contents:
-    # Chainguard fills in {{major}} and {{minor}} from each tag's Python
-    # version when it builds the tag, so 3.12 tags get py3.12-pytest. Quote
-    # it: braces are YAML syntax inside [...].
-    packages: [git, make, build-base, "py{{major}}.{{minor}}-pytest"]
+    packages:
+      - git
+      - make
+      - build-base
+      # Chainguard fills in {{major}} and {{minor}} from each tag's Python
+      # version when it builds the tag, so 3.12 tags get py3.12-pytest.
+      - py{{major}}.{{minor}}-pytest
 tag_overlays:
   "3.10":
     contents:
-      packages: [py3.10-pip]
+      packages:
+        - py3.10-pip
   "3.13":
     contents:
-      packages: [py3.13-pip]
+      packages:
+        - py3.13-pip

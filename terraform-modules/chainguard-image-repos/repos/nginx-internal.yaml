@@ -1,6 +1,7 @@
 # yaml-language-server: $schema=./schema.json
 source: nginx
-overlays: [common]
+overlays:
+  - common
 overlay:
   annotations:
     com.example/team: platform
