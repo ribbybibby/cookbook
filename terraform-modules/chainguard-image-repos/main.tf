@@ -38,7 +38,8 @@ module "repo" {
 
   # try rather than lookup: yamldecode returns a map, not an object, when a
   # file's values share a type, and lookup's default must match that type.
-  catalog_source = try(each.value.source, local.repo_meta[each.key].name)
+  catalog_source    = try(each.value.source, local.repo_meta[each.key].name)
+  delete_on_destroy = var.delete_removed_repos
 
   # Shared overlays are bound, not merged, so they and the repo's own overlays
   # must not conflict; repos.tf checks that at plan time. Unknown names are

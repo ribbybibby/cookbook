@@ -85,6 +85,39 @@ Folders also scope access: a pull token or role-binding created at a folder
 covers that folder and those inside it, and nothing above or beside it.
 Pulls, mirrors and Dockerfiles must include the folder path.
 
+## Deleting images
+
+To remove an image, delete its file. Renaming or moving a file removes the
+image at the old path too.
+
+The Chainguard provider never deletes a repo: on purpose, so that an image
+and everything pulling it can't disappear by accident, its delete fails with
+"Image repos cannot be deleted through Terraform". By default, then, the
+apply after you remove a file fails until you delete the repo yourself:
+
+```bash
+chainctl images repos delete <repo> --parent <organization>[/<folder>]
+```
+
+and apply again. That apply finds the repo gone, and also removes its folder
+if the folder is now empty.
+
+To have Terraform delete it instead, set `delete_removed_repos`:
+
+```bash
+terraform apply -var organization=example.com -var delete_removed_repos=true
+```
+
+The apply that removes the file then deletes the repo, and its images, with
+`chainctl`, after destroying its overlay bindings. It still ends with the
+provider's error, and the next apply completes the removal, folder
+included. The plan shows the deletion as
+`terraform_data.delete_on_destroy will be destroyed` under the image.
+
+Wherever Terraform applies needs `chainctl`, authenticated as an identity
+that can delete repos. Turning the setting on or off never deletes anything
+by itself: it only decides what happens when an image is later removed.
+
 ## Customizing images
 
 Images are customized with Custom Assembly overlays.
@@ -293,13 +326,8 @@ terraform test
 
 ## Known gaps
 
-- Deleting a `chainguard_image_repo` is a no-op in the provider. Deleting a
-  file from `repos/` destroys the image's overlays and bindings but leaves the
-  repo; delete it with
-  `chainctl images repos delete <repo> --parent <organization>/<folder>`.
-- A folder can't be deleted while it contains repos, so removing a
-  directory's last file fails to destroy the folder until its repos are
-  deleted as above.
+- The provider can't delete repos, so removing an image takes `chainctl` and
+  a second apply; see [Deleting images](#deleting-images).
 - The provider replaces an overlay whenever its content changes, and every
   binding to it with it, so even a small edit to a shared overlay touches
   each image that binds it in the plan.
@@ -321,6 +349,7 @@ terraform test
 | `shared_overlay_ids` | Shared overlays to bind to every tag, by name |
 | `shared_dev_overlay_ids` | Shared overlays to bind to `-dev` tags, by name |
 | `shared_tag_overlay_ids` | Shared overlays to bind to exact tags: tag, then name |
+| `delete_on_destroy` | Delete the repo with `chainctl` when it's removed; defaults to false |
 
 | Output | Description |
 |---|---|

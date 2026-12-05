@@ -47,6 +47,24 @@ resource "chainguard_image_repo" "this" {
   }
 }
 
+# The provider's delete for chainguard_image_repo is a no-op, so removing a
+# repo here would otherwise leave it behind. This runs chainctl when the repo
+# is removed, if delete_on_destroy was true at the last apply. The flag lives
+# in input, which updates in place, so changing it never deletes anything;
+# the repo ID is in triggers_replace, so a replaced repo is deleted too.
+resource "terraform_data" "delete_on_destroy" {
+  triggers_replace = chainguard_image_repo.this.id
+  input = {
+    id      = chainguard_image_repo.this.id
+    enabled = var.delete_on_destroy
+  }
+
+  provisioner "local-exec" {
+    when    = destroy
+    command = self.input.enabled ? "yes | chainctl images repos delete ${self.input.id} --allow-missing" : "true"
+  }
+}
+
 module "config" {
   source   = "../overlay-config"
   for_each = local.overlays
@@ -70,6 +88,9 @@ resource "chainguard_image_overlay" "this" {
 resource "chainguard_image_overlay_binding" "this" {
   for_each = local.overlays
 
+  # Destroyed before the repo is deleted.
+  depends_on = [terraform_data.delete_on_destroy]
+
   repo_id    = chainguard_image_repo.this.id
   overlay_id = chainguard_image_overlay.this[each.key].id
 
@@ -82,6 +103,9 @@ resource "chainguard_image_overlay_binding" "this" {
 
 resource "chainguard_image_overlay_binding" "shared" {
   for_each = local.shared_bindings
+
+  # Destroyed before the repo is deleted.
+  depends_on = [terraform_data.delete_on_destroy]
 
   repo_id    = chainguard_image_repo.this.id
   overlay_id = each.value.overlay_id

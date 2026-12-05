@@ -13,6 +13,12 @@ variable "catalog_source" {
   type        = string
 }
 
+variable "delete_on_destroy" {
+  description = "Delete the repo with chainctl when it's removed from the configuration; the provider's own delete is a no-op. Needs chainctl, authenticated with permission to delete repos, wherever Terraform applies."
+  type        = bool
+  default     = false
+}
+
 variable "overlay_parent_id" {
   description = "UIDP of the organization that owns the repo's overlays. The API only accepts overlays on an organization, so set this when parent_id is a folder. Defaults to parent_id."
   type        = string

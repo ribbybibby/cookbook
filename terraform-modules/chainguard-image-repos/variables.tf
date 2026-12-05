@@ -8,3 +8,9 @@ variable "reserved_folders" {
   type        = list(string)
   default     = ["charts", "iamguarded-charts"]
 }
+
+variable "delete_removed_repos" {
+  description = "Delete a repo, and its images, when its file is removed from repos/, renamed or moved. Off by default because the provider deliberately never deletes repos. Needs chainctl, authenticated with permission to delete repos, wherever Terraform applies. Changing this setting never deletes anything by itself."
+  type        = bool
+  default     = false
+}
