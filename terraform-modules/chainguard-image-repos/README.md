@@ -196,15 +196,17 @@ has no overlay argument, so each overlay that is set becomes a
 
 | Field | Overlay name | Bound to |
 |---|---|---|
-| `overlay` | `<repo>` | all tags |
-| `dev_overlay` | `<repo> dev` | the `DEV` variant |
-| `tag_overlays` | `<repo> tag <tag>` | that exact tag |
+| `overlay` | `<path>` | all tags |
+| `dev_overlay` | `<path> dev` | the `DEV` variant |
+| `tag_overlays` | `<path> tag <tag>` | that exact tag |
 
-Where several match a tag they layer in that order. Overlays belong to the
-repo's folder, and their names must be unique there; repo names are OCI names
-and never contain a space, so the dev and tag overlay names can't collide
-with another repo's.
-Overlay names are lowercase, so tags differing only by case are rejected.
+Where several match a tag they layer in that order. The API only accepts
+overlays on the organization, even for repos in folders, so overlay names must
+be unique across the whole organization. `<path>` is the repo's path under
+`repos/` with folders joined by `..`, so `custom/team/python` becomes
+`custom..team..python`. No OCI path component contains `..` or a space, so no
+two repos' overlay names can collide. Overlay names are lowercase, so tags
+differing only by case are rejected.
 
 An overlay that only sets `packages` uses the provider's `packages` argument;
 anything else is sent as a JSON `config`.
@@ -235,7 +237,9 @@ terraform test
 
 | Variable | Description |
 |---|---|
-| `parent_id` | UIDP of the organization or folder that owns the repo and overlays |
+| `parent_id` | UIDP of the organization or folder that owns the repo |
+| `overlay_parent_id` | UIDP of the organization that owns the overlays; defaults to `parent_id` |
+| `overlay_name` | Name of the repo's overlay, without spaces; defaults to `name` |
 | `name` | Repo name in your registry |
 | `catalog_source` | Catalog image to sync from; `source` is reserved in module blocks |
 | `overlays` | Overlays merged in order, later winning, into one applied to every tag |
