@@ -90,43 +90,29 @@ Pulls, mirrors and Dockerfiles must include the folder path.
 The provider doesn't support deleting repos. Deletes fail deliberately with
 an "Image repos cannot be deleted through Terraform" error.
 
-In this module, you remove an image by deleting its file. Renaming or moving
-a file removes the image at the old path too. What happens next depends on
-`delete_removed_repos`.
-
-By default it's off, and the apply after you remove a file fails with the
-provider's error until you delete the repo yourself:
+By default, in this module, delete the repo yourself with `chainctl`, then
+remove its file:
 
 ```bash
 chainctl images repos delete <repo> --parent <organization>[/<folder>]
 ```
 
-Then apply again: Terraform finds the repo gone, drops it from state, and
-removes its folder if the folder is now empty.
+The next apply finds the repo gone, removes it from state along with its
+overlay bindings, and removes its folder if the folder is now empty. Renaming
+or moving a file removes the image at the old path too, so delete that repo
+the same way.
 
-With it on, Terraform deletes the repo for you:
+Alternatively, apply with `delete_removed_repos` set, and the module deletes
+the repo with `chainctl` itself when you remove the file:
 
 ```bash
 terraform apply -var organization=example.com -var delete_removed_repos=true
 ```
 
-The apply that removes the file destroys the image's overlay bindings and
-deletes the repo with `chainctl`. The plan shows this as
-`terraform_data.delete_on_destroy will be destroyed` under the image. The
-apply still ends with the provider's error, and the next apply completes the
-removal, folder included.
-
-The tradeoffs of turning it on:
-
-- Removing a file deletes the repo and its images, and anything pulling them
-  breaks. That's the accident the provider guards against, so review plans
-  that show `delete_on_destroy` being destroyed.
-- Wherever Terraform applies needs `chainctl`, authenticated as an identity
-  that can delete repos.
-- Removal still takes two applies, the first reporting an error.
-
-Turning the setting on or off never deletes anything by itself; it only
-decides what happens when an image is later removed.
+That apply still fails with the provider's error, and the next apply
+completes the removal. It also needs `chainctl` wherever you run Terraform,
+authenticated as an identity that can delete repos. Turning the setting on or
+off never deletes anything by itself.
 
 ## Customizing images
 
