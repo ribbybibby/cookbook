@@ -1,11 +1,28 @@
 variable "parent_id" {
-  description = "UIDP of the Chainguard organization or folder that owns the repo and its overlays."
+  description = "UIDP of the Chainguard organization or folder that owns the repo."
   type        = string
 }
 
 variable "name" {
   description = "Name of the repo in your registry."
   type        = string
+}
+
+variable "overlay_parent_id" {
+  description = "UIDP of the organization that owns the repo's overlays. The API only accepts overlays on an organization, so set this when parent_id is a folder. Defaults to parent_id."
+  type        = string
+  default     = null
+}
+
+variable "overlay_name" {
+  description = "Name of the repo's overlay, which the dev and tag overlays' names build on. Must be unique in the organization and contain no spaces. Defaults to name."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.overlay_name == null ? true : !strcontains(var.overlay_name, " ")
+    error_message = "overlay_name must not contain spaces."
+  }
 }
 
 variable "catalog_source" {

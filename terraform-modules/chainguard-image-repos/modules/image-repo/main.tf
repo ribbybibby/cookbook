@@ -18,19 +18,20 @@ locals {
     }
   }
 
-  # Overlay names must be unique in the owning organization or folder. Repo
-  # names are OCI names and never contain a space, so the space-separated
-  # names of the dev and tag overlays can't collide with any repo's overlay.
+  # Overlay names must be unique in the organization. overlay_name never
+  # contains a space, so the space-separated names of the dev and tag
+  # overlays can't collide with another repo's overlay.
+  overlay_name = coalesce(var.overlay_name, var.name)
   overlays = merge(
     local.layered.all == null ? {} : {
-      all = { name = var.name, config = local.layered.all, kind = "ALL", tag = null }
+      all = { name = local.overlay_name, config = local.layered.all, kind = "ALL", tag = null }
     },
     local.layered.dev == null ? {} : {
-      dev = { name = "${var.name} dev", config = local.layered.dev, kind = "VARIANT", tag = null }
+      dev = { name = "${local.overlay_name} dev", config = local.layered.dev, kind = "VARIANT", tag = null }
     },
     {
       for t, o in var.tag_overlays :
-      "tag:${t}" => { name = "${var.name} tag ${lower(t)}", config = o, kind = "EXACT", tag = t }
+      "tag:${t}" => { name = "${local.overlay_name} tag ${lower(t)}", config = o, kind = "EXACT", tag = t }
     },
   )
 
@@ -107,7 +108,7 @@ resource "chainguard_image_repo" "this" {
 resource "chainguard_image_overlay" "this" {
   for_each = local.overlays
 
-  parent_id = var.parent_id
+  parent_id = coalesce(var.overlay_parent_id, var.parent_id)
   name      = each.value.name
 
   # The provider accepts exactly one of packages or config.
