@@ -1,5 +1,5 @@
 variable "parent_id" {
-  description = "UIDP of the Chainguard organization that owns the repo and its overlays."
+  description = "UIDP of the Chainguard organization or folder that owns the repo and its overlays."
   type        = string
 }
 
@@ -13,106 +13,93 @@ variable "catalog_source" {
   type        = string
 }
 
-variable "base_overlays" {
-  description = "Overlays shared by many repos, merged in order and then into overlay: packages are combined, and later overlays win where several set the same environment variable, annotation, certificate or run_as."
+# The overlay type is repeated in each variable below; Terraform has no type
+# aliases. Keep the three in step with each other and with repos/schema.json.
+
+variable "overlays" {
+  description = "Overlays merged in order into one overlay applied to every tag. Lists are combined; for maps, later overlays win key by key, and a later run_as wins."
 
   type = list(object({
-    packages     = optional(list(string), [])
-    environment  = optional(map(string), {})
-    annotations  = optional(map(string), {})
-    run_as       = optional(string)
-    certificates = optional(map(string), {}) # name => PEM content
+    packages              = optional(list(string), [])
+    runtime_repositories  = optional(list(string), [])
+    runtime_keyring       = optional(map(string), {}) # key filename => PEM public key
+    environment           = optional(map(string), {})
+    annotations           = optional(map(string), {})
+    run_as                = optional(string)
+    users                 = optional(map(object({ uid = optional(number), gid = optional(number), group_name = optional(string), shell = optional(string), home_dir = optional(string) })), {})
+    groups                = optional(map(object({ gid = optional(number), members = optional(list(string), []) })), {})
+    certificates          = optional(map(string), {}) # name => PEM certificate
+    certificate_providers = optional(list(string), [])
   }))
   default = []
 
   validation {
     condition = alltrue([
-      for o in var.base_overlays :
-      length(o.packages) + length(o.environment) + length(o.annotations) + length(o.certificates) > 0 || o.run_as != null
+      for o in var.overlays : anytrue([
+        length(o.packages) > 0, length(o.runtime_repositories) > 0, length(o.runtime_keyring) > 0,
+        length(o.environment) > 0, length(o.annotations) > 0, o.run_as != null, length(o.users) > 0,
+        length(o.groups) > 0, length(o.certificates) > 0, length(o.certificate_providers) > 0,
+      ])
     ])
-    error_message = "Each base overlay must set at least one of packages, environment, annotations, run_as or certificates."
+    error_message = "Each overlay must set at least one field."
   }
 }
 
-variable "base_dev_overlays" {
-  description = "Dev overlays shared by many repos, merged into dev_overlay the same way base_overlays are merged into overlay."
+variable "dev_overlays" {
+  description = "Overlays merged the same way into one overlay applied only to the repo's \"-dev\" tags, on top of overlays."
 
   type = list(object({
-    packages     = optional(list(string), [])
-    environment  = optional(map(string), {})
-    annotations  = optional(map(string), {})
-    run_as       = optional(string)
-    certificates = optional(map(string), {}) # name => PEM content
+    packages              = optional(list(string), [])
+    runtime_repositories  = optional(list(string), [])
+    runtime_keyring       = optional(map(string), {}) # key filename => PEM public key
+    environment           = optional(map(string), {})
+    annotations           = optional(map(string), {})
+    run_as                = optional(string)
+    users                 = optional(map(object({ uid = optional(number), gid = optional(number), group_name = optional(string), shell = optional(string), home_dir = optional(string) })), {})
+    groups                = optional(map(object({ gid = optional(number), members = optional(list(string), []) })), {})
+    certificates          = optional(map(string), {}) # name => PEM certificate
+    certificate_providers = optional(list(string), [])
   }))
   default = []
 
   validation {
     condition = alltrue([
-      for o in var.base_dev_overlays :
-      length(o.packages) + length(o.environment) + length(o.annotations) + length(o.certificates) > 0 || o.run_as != null
+      for o in var.dev_overlays : anytrue([
+        length(o.packages) > 0, length(o.runtime_repositories) > 0, length(o.runtime_keyring) > 0,
+        length(o.environment) > 0, length(o.annotations) > 0, o.run_as != null, length(o.users) > 0,
+        length(o.groups) > 0, length(o.certificates) > 0, length(o.certificate_providers) > 0,
+      ])
     ])
-    error_message = "Each base dev overlay must set at least one of packages, environment, annotations, run_as or certificates."
-  }
-}
-
-variable "overlay" {
-  description = "Custom Assembly overlay applied to every tag of the repo. Omit for none."
-
-  type = object({
-    packages     = optional(list(string), [])
-    environment  = optional(map(string), {})
-    annotations  = optional(map(string), {})
-    run_as       = optional(string)
-    certificates = optional(map(string), {}) # name => PEM content
-  })
-  default = null
-
-  validation {
-    condition = var.overlay == null ? true : (
-      length(var.overlay.packages) + length(var.overlay.environment) + length(var.overlay.annotations) + length(var.overlay.certificates) > 0 || var.overlay.run_as != null
-    )
-    error_message = "overlay must set at least one of packages, environment, annotations, run_as or certificates."
-  }
-}
-
-variable "dev_overlay" {
-  description = "Custom Assembly overlay applied only to the repo's \"-dev\" tags, on top of overlay. Omit for none."
-
-  type = object({
-    packages     = optional(list(string), [])
-    environment  = optional(map(string), {})
-    annotations  = optional(map(string), {})
-    run_as       = optional(string)
-    certificates = optional(map(string), {}) # name => PEM content
-  })
-  default = null
-
-  validation {
-    condition = var.dev_overlay == null ? true : (
-      length(var.dev_overlay.packages) + length(var.dev_overlay.environment) + length(var.dev_overlay.annotations) + length(var.dev_overlay.certificates) > 0 || var.dev_overlay.run_as != null
-    )
-    error_message = "dev_overlay must set at least one of packages, environment, annotations, run_as or certificates."
+    error_message = "Each dev overlay must set at least one field."
   }
 }
 
 variable "tag_overlays" {
-  description = "Custom Assembly overlays keyed by exact tag, each applied to that tag only, on top of overlay and dev_overlay."
+  description = "Overlays keyed by exact tag, each applied to that tag only, on top of overlays and dev_overlays."
 
   type = map(object({
-    packages     = optional(list(string), [])
-    environment  = optional(map(string), {})
-    annotations  = optional(map(string), {})
-    run_as       = optional(string)
-    certificates = optional(map(string), {}) # name => PEM content
+    packages              = optional(list(string), [])
+    runtime_repositories  = optional(list(string), [])
+    runtime_keyring       = optional(map(string), {}) # key filename => PEM public key
+    environment           = optional(map(string), {})
+    annotations           = optional(map(string), {})
+    run_as                = optional(string)
+    users                 = optional(map(object({ uid = optional(number), gid = optional(number), group_name = optional(string), shell = optional(string), home_dir = optional(string) })), {})
+    groups                = optional(map(object({ gid = optional(number), members = optional(list(string), []) })), {})
+    certificates          = optional(map(string), {}) # name => PEM certificate
+    certificate_providers = optional(list(string), [])
   }))
   default = {}
 
   validation {
     condition = alltrue([
-      for o in values(var.tag_overlays) :
-      length(o.packages) + length(o.environment) + length(o.annotations) + length(o.certificates) > 0 || o.run_as != null
+      for o in values(var.tag_overlays) : anytrue([
+        length(o.packages) > 0, length(o.runtime_repositories) > 0, length(o.runtime_keyring) > 0,
+        length(o.environment) > 0, length(o.annotations) > 0, o.run_as != null, length(o.users) > 0,
+        length(o.groups) > 0, length(o.certificates) > 0, length(o.certificate_providers) > 0,
+      ])
     ])
-    error_message = "Each tag overlay must set at least one of packages, environment, annotations, run_as or certificates."
+    error_message = "Each tag overlay must set at least one field."
   }
 
   validation {

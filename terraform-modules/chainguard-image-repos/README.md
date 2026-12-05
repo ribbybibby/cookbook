@@ -140,15 +140,28 @@ that subscribes to it.
 
 ## Overlay fields
 
-Each overlay sets at least one of:
+Each overlay sets at least one of the following. They cover the API's
+`CustomOverlay` apart from `contents.exclude`, which isn't available to every
+organization, and the Guarded Entrypoint fields, which are in beta.
 
-| Field | Description |
-|---|---|
-| `packages` | Packages to add to the image |
-| `environment` | Environment variables |
-| `annotations` | Image annotations |
-| `run_as` | User the image runs as |
-| `certificates` | Map of certificate name to PEM content |
+| Field | API field | When merged |
+|---|---|---|
+| `packages` | `contents.packages` | combined |
+| `runtime_repositories` | `contents.runtime_repositories` | combined |
+| `runtime_keyring` | `contents.runtime_keyring`, as key filename to PEM | later wins per key |
+| `environment` | `environment` | later wins per name |
+| `annotations` | `annotations` | later wins per key |
+| `run_as` | `accounts.run_as` | later wins |
+| `users` | `accounts.users`, keyed by username | later entry replaces earlier |
+| `groups` | `accounts.groups`, keyed by group name | later entry replaces earlier |
+| `certificates` | `certificates.additional`, as name to PEM | later wins per name |
+| `certificate_providers` | `certificates.providers` | combined |
+
+`runtime_repositories` and `runtime_keyring` only change what the image uses
+at runtime; Custom Assembly always resolves packages from Chainguard at build
+time. The API rejects environment variables starting with `CHAINGUARD_` and
+annotations starting with `dev.chainguard.` or `org.opencontainers.`, so
+`terraform plan` does too.
 
 The `yaml-language-server` comment points editors with YAML language support
 at `schema.json`, so fields autocomplete and typos are flagged as you type.
@@ -226,10 +239,8 @@ terraform test
 | `parent_id` | UIDP of the organization or folder that owns the repo and overlays |
 | `name` | Repo name in your registry |
 | `catalog_source` | Catalog image to sync from; `source` is reserved in module blocks |
-| `base_overlays` | Overlays merged in order into `overlay`; later ones and the repo's win |
-| `base_dev_overlays` | Overlays merged into `dev_overlay` the same way |
-| `overlay` | Overlay applied to every tag; omit for none |
-| `dev_overlay` | Overlay applied to `-dev` tags only; omit for none |
+| `overlays` | Overlays merged in order, later winning, into one applied to every tag |
+| `dev_overlays` | Overlays merged the same way into one applied to `-dev` tags |
 | `tag_overlays` | Map of exact tag to overlay |
 
 | Output | Description |

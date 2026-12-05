@@ -20,15 +20,15 @@ module "repo" {
   # Merged in order, later winning: _overlays.yaml, then the subscribed
   # overlays/ files as listed, then the repo's own overlay. Unknown names are
   # skipped here and reported by the precondition on output.repo_ids.
-  base_overlays = concat(
+  overlays = concat(
     can(local.root_overlays.overlay) ? [local.root_overlays.overlay] : [],
     [for n in local.subscriptions[each.key].overlays : local.common_overlays[n] if contains(keys(local.common_overlays), n)],
+    can(each.value.overlay) ? [each.value.overlay] : [],
   )
-  base_dev_overlays = concat(
+  dev_overlays = concat(
     can(local.root_overlays.dev_overlay) ? [local.root_overlays.dev_overlay] : [],
     [for n in local.subscriptions[each.key].dev_overlays : local.common_overlays[n] if contains(keys(local.common_overlays), n)],
+    can(each.value.dev_overlay) ? [each.value.dev_overlay] : [],
   )
-  overlay      = try(each.value.overlay, null)
-  dev_overlay  = try(each.value.dev_overlay, null)
   tag_overlays = try(each.value.tag_overlays, {})
 }

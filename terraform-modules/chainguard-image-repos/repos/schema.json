@@ -45,24 +45,68 @@
           "type": "array",
           "items": { "type": "string" }
         },
-        "environment": {
-          "description": "Environment variables.",
+        "runtime_repositories": {
+          "description": "APK repository URLs written to /etc/apk/repositories in the image, replacing the defaults. Build-time resolution is unaffected.",
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "runtime_keyring": {
+          "description": "APK signing public keys written to /etc/apk/keys: key filename to PEM content.",
           "type": "object",
           "additionalProperties": { "type": "string" }
         },
-        "annotations": {
-          "description": "Image annotations.",
+        "environment": {
+          "description": "Environment variables. Names starting with CHAINGUARD_ are reserved.",
           "type": "object",
+          "propertyNames": { "not": { "pattern": "^CHAINGUARD_" } },
+          "additionalProperties": { "type": "string" }
+        },
+        "annotations": {
+          "description": "Image annotations. Keys starting with dev.chainguard. or org.opencontainers. are reserved.",
+          "type": "object",
+          "propertyNames": { "not": { "pattern": "^(dev\\.chainguard\\.|org\\.opencontainers\\.)" } },
           "additionalProperties": { "type": "string" }
         },
         "run_as": {
           "description": "User the image runs as.",
           "type": "string"
         },
+        "users": {
+          "description": "User accounts to add, keyed by username. A later overlay's entry replaces an earlier one with the same username.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "uid": { "type": "integer" },
+              "gid": { "type": "integer" },
+              "group_name": { "type": "string" },
+              "shell": { "type": "string" },
+              "home_dir": { "type": "string" }
+            }
+          }
+        },
+        "groups": {
+          "description": "Groups to add, keyed by group name. A later overlay's entry replaces an earlier one with the same name.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "gid": { "type": "integer" },
+              "members": { "type": "array", "items": { "type": "string" } }
+            }
+          }
+        },
         "certificates": {
-          "description": "Certificate name to PEM content.",
+          "description": "Additional certificates: certificate name to PEM content.",
           "type": "object",
           "additionalProperties": { "type": "string" }
+        },
+        "certificate_providers": {
+          "description": "Packages that provide certificates.",
+          "type": "array",
+          "items": { "type": "string" }
         }
       }
     }

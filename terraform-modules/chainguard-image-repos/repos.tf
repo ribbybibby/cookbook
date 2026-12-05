@@ -70,8 +70,13 @@ locals {
 
   # Object type conversion silently drops unknown attributes, so a misspelled
   # key would otherwise be ignored rather than rejected.
-  repo_keys    = ["source", "overlays", "dev_overlays", "overlay", "dev_overlay", "tag_overlays"]
-  overlay_keys = ["packages", "environment", "annotations", "run_as", "certificates"]
+  repo_keys = ["source", "overlays", "dev_overlays", "overlay", "dev_overlay", "tag_overlays"]
+  overlay_keys = [
+    "packages", "runtime_repositories", "runtime_keyring", "environment", "annotations",
+    "run_as", "users", "groups", "certificates", "certificate_providers",
+  ]
+  user_keys  = ["uid", "gid", "group_name", "shell", "home_dir"]
+  group_keys = ["gid", "members"]
   overlay_blocks = concat(
     flatten([
       for p, r in local.repos : concat(
@@ -86,6 +91,8 @@ locals {
     [for k in keys(local.root_overlays) : "repos/_overlays.yaml: ${k}" if !contains(["overlay", "dev_overlay"], k)],
     flatten([for p, r in local.repos : [for k in keys(r) : "repos/${p}.yaml: ${k}" if !contains(local.repo_keys, k)]]),
     flatten([for b in local.overlay_blocks : [for k in keys(b.value) : "${b.at}${k}" if !contains(local.overlay_keys, k)]]),
+    flatten([for b in local.overlay_blocks : [for u, d in try(b.value.users, {}) : [for k in keys(d) : "${b.at}users.${u}.${k}" if !contains(local.user_keys, k)]]]),
+    flatten([for b in local.overlay_blocks : [for g, d in try(b.value.groups, {}) : [for k in keys(d) : "${b.at}groups.${g}.${k}" if !contains(local.group_keys, k)]]]),
   )
 
   # YAML reads an unquoted 3.10 as a number, which yamldecode turns into the
