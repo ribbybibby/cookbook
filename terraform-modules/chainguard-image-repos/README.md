@@ -6,6 +6,7 @@ writing any.
 
 ```
 repos/                  # developers: one YAML file per repo
+  _overlays.yaml        # platform team: merged into every repo's overlays
   custom/team/python.yaml
   custom-images/python.yaml
   go-fips.yaml
@@ -88,6 +89,27 @@ this configuration and `terraform plan` rejects directories with those names.
 It defaults to `charts` and `iamguarded-charts`, which Chainguard uses for
 Helm charts; add your organization's other folders, which
 `chainctl iam folders list <organization>` shows.
+
+## Overlays for every repo
+
+`repos/_overlays.yaml` sets an `overlay` and `dev_overlay` that are merged
+into every repo managed here, and only those:
+
+```yaml
+# repos/_overlays.yaml
+# yaml-language-server: $schema=./_overlays.schema.json
+overlay:
+  annotations:
+    com.example/managed-by: platform-team
+dev_overlay:
+  packages: [strace]
+```
+
+Packages are combined, and a repo's own value wins where both set the same
+environment variable, annotation, certificate or `run_as`. They are merged
+rather than bound separately because two bindings of the same kind on one
+repo are rejected when their overlays conflict. Changing this file replaces
+the overlays of every repo.
 
 ## Overlay fields
 
@@ -177,6 +199,8 @@ terraform test
 | `parent_id` | UIDP of the organization or folder that owns the repo and overlays |
 | `name` | Repo name in your registry |
 | `catalog_source` | Catalog image to sync from; `source` is reserved in module blocks |
+| `base_overlay` | Overlay merged into `overlay`; the repo's values win |
+| `base_dev_overlay` | Overlay merged into `dev_overlay` the same way |
 | `overlay` | Overlay applied to every tag; omit for none |
 | `dev_overlay` | Overlay applied to `-dev` tags only; omit for none |
 | `tag_overlays` | Map of exact tag to overlay |

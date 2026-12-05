@@ -50,6 +50,55 @@ run "overlay_and_dev_overlay" {
   }
 }
 
+run "base_overlays_merge" {
+  command = plan
+
+  module {
+    source = "./modules/image-repo"
+  }
+
+  variables {
+    name             = "python"
+    catalog_source   = "python"
+    base_overlay     = { packages = ["curl"], environment = { TZ = "UTC", LANG = "C" }, run_as = "65532" }
+    base_dev_overlay = { packages = ["strace"] }
+    overlay          = { packages = ["jq", "curl"], environment = { TZ = "Europe/London" } }
+    dev_overlay      = { packages = ["strace", "gdb"] }
+  }
+
+  assert {
+    condition = jsondecode(chainguard_image_overlay.this["all"].config) == {
+      contents    = { packages = ["curl", "jq"] }
+      environment = { LANG = "C", TZ = "Europe/London" }
+      accounts    = { run_as = "65532" }
+    }
+    error_message = "merged overlay wrong: ${chainguard_image_overlay.this["all"].config}"
+  }
+  assert {
+    condition     = chainguard_image_overlay.this["dev"].packages == tolist(["strace", "gdb"])
+    error_message = "merged dev overlay should de-duplicate packages"
+  }
+}
+
+run "base_overlay_only" {
+  command = plan
+
+  module {
+    source = "./modules/image-repo"
+  }
+
+  variables {
+    name           = "nginx"
+    catalog_source = "nginx"
+    base_overlay   = { annotations = { "com.example/managed-by" = "platform-team" } }
+  }
+
+  assert {
+    condition     = keys(chainguard_image_overlay.this) == ["all"] && chainguard_image_overlay.this["all"].name == "nginx"
+    error_message = "a repo with no overlay of its own should still get the base overlay"
+  }
+}
+
 run "tag_overlays" {
   command = plan
 

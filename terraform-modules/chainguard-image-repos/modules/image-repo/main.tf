@@ -1,13 +1,27 @@
 locals {
-  # Overlay names must be unique in the organization. Repo names are OCI
-  # names and never contain a space, so the space-separated names of the dev
-  # and tag overlays can't collide with any repo's overlay.
+  # The base overlays are merged into the repo's own rather than bound
+  # separately: bindings of the same kind on one repo must not conflict,
+  # whereas a merge lets the repo override the base field by field.
+  layered = {
+    for k, pair in { all = [var.base_overlay, var.overlay], dev = [var.base_dev_overlay, var.dev_overlay] } :
+    k => pair[0] == null && pair[1] == null ? null : {
+      packages     = distinct(concat(try(pair[0].packages, []), try(pair[1].packages, [])))
+      environment  = merge(try(pair[0].environment, {}), try(pair[1].environment, {}))
+      annotations  = merge(try(pair[0].annotations, {}), try(pair[1].annotations, {}))
+      run_as       = try(coalesce(try(pair[1].run_as, null), try(pair[0].run_as, null)), null)
+      certificates = merge(try(pair[0].certificates, {}), try(pair[1].certificates, {}))
+    }
+  }
+
+  # Overlay names must be unique in the owning organization or folder. Repo
+  # names are OCI names and never contain a space, so the space-separated
+  # names of the dev and tag overlays can't collide with any repo's overlay.
   overlays = merge(
-    var.overlay == null ? {} : {
-      all = { name = var.name, config = var.overlay, kind = "ALL", tag = null }
+    local.layered.all == null ? {} : {
+      all = { name = var.name, config = local.layered.all, kind = "ALL", tag = null }
     },
-    var.dev_overlay == null ? {} : {
-      dev = { name = "${var.name} dev", config = var.dev_overlay, kind = "VARIANT", tag = null }
+    local.layered.dev == null ? {} : {
+      dev = { name = "${var.name} dev", config = local.layered.dev, kind = "VARIANT", tag = null }
     },
     {
       for t, o in var.tag_overlays :

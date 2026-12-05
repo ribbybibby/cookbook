@@ -1,0 +1,7 @@
+# yaml-language-server: $schema=./_overlays.schema.json
+# Merged into every repo's overlay and dev_overlay; a repo's own values win.
+overlay:
+  annotations:
+    com.example/managed-by: platform-team
+dev_overlay:
+  packages: [strace]

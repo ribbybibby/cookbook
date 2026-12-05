@@ -13,6 +13,46 @@ variable "catalog_source" {
   type        = string
 }
 
+variable "base_overlay" {
+  description = "Overlay shared by many repos, merged into overlay: packages are combined, and overlay wins where both set the same environment variable, annotation, certificate or run_as."
+
+  type = object({
+    packages     = optional(list(string), [])
+    environment  = optional(map(string), {})
+    annotations  = optional(map(string), {})
+    run_as       = optional(string)
+    certificates = optional(map(string), {}) # name => PEM content
+  })
+  default = null
+
+  validation {
+    condition = var.base_overlay == null ? true : (
+      length(var.base_overlay.packages) + length(var.base_overlay.environment) + length(var.base_overlay.annotations) + length(var.base_overlay.certificates) > 0 || var.base_overlay.run_as != null
+    )
+    error_message = "base_overlay must set at least one of packages, environment, annotations, run_as or certificates."
+  }
+}
+
+variable "base_dev_overlay" {
+  description = "Dev overlay shared by many repos, merged into dev_overlay the same way base_overlay is merged into overlay."
+
+  type = object({
+    packages     = optional(list(string), [])
+    environment  = optional(map(string), {})
+    annotations  = optional(map(string), {})
+    run_as       = optional(string)
+    certificates = optional(map(string), {}) # name => PEM content
+  })
+  default = null
+
+  validation {
+    condition = var.base_dev_overlay == null ? true : (
+      length(var.base_dev_overlay.packages) + length(var.base_dev_overlay.environment) + length(var.base_dev_overlay.annotations) + length(var.base_dev_overlay.certificates) > 0 || var.base_dev_overlay.run_as != null
+    )
+    error_message = "base_dev_overlay must set at least one of packages, environment, annotations, run_as or certificates."
+  }
+}
+
 variable "overlay" {
   description = "Custom Assembly overlay applied to every tag of the repo. Omit for none."
 

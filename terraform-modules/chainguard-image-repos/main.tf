@@ -15,8 +15,10 @@ module "repo" {
 
   # try rather than lookup: yamldecode returns a map, not an object, when a
   # file's values share a type, and lookup's default must match that type.
-  catalog_source = try(each.value.source, local.repo_meta[each.key].name)
-  overlay        = try(each.value.overlay, null)
-  dev_overlay    = try(each.value.dev_overlay, null)
-  tag_overlays   = try(each.value.tag_overlays, {})
+  catalog_source   = try(each.value.source, local.repo_meta[each.key].name)
+  base_overlay     = try(local.root_overlays.overlay, null)
+  base_dev_overlay = try(local.root_overlays.dev_overlay, null)
+  overlay          = try(each.value.overlay, null)
+  dev_overlay      = try(each.value.dev_overlay, null)
+  tag_overlays     = try(each.value.tag_overlays, {})
 }

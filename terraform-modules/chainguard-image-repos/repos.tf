@@ -5,8 +5,14 @@ locals {
   # catalog image of the same name", but yamldecode rejects it, hence the regex.
   repo_files = {
     for f in fileset("${path.module}/repos", "**/*.yaml") :
-    trimsuffix(f, ".yaml") => file("${path.module}/repos/${f}")
+    trimsuffix(f, ".yaml") => file("${path.module}/repos/${f}") if f != "_overlays.yaml"
   }
+
+  # repos/_overlays.yaml holds an overlay and dev_overlay merged into every
+  # repo's own, so they apply to every repo managed here and no others.
+  root_overlays_file    = "${path.module}/repos/_overlays.yaml"
+  root_overlays_content = fileexists(local.root_overlays_file) ? file(local.root_overlays_file) : ""
+  root_overlays         = yamldecode(length(regexall("(?m)^[ \\t]*[^#\\s]", local.root_overlays_content)) == 0 ? "{}" : local.root_overlays_content)
   repos = {
     for path, content in local.repo_files :
     path => yamldecode(length(regexall("(?m)^[ \\t]*[^#\\s]", content)) == 0 ? "{}" : content)
@@ -43,13 +49,17 @@ locals {
   # key would otherwise be ignored rather than rejected.
   repo_keys    = ["source", "overlay", "dev_overlay", "tag_overlays"]
   overlay_keys = ["packages", "environment", "annotations", "run_as", "certificates"]
-  overlay_blocks = flatten([
-    for p, r in local.repos : concat(
-      [for o in ["overlay", "dev_overlay"] : { at = "${p}.yaml: ${o}", value = r[o] } if contains(keys(r), o)],
-      [for t, v in try(r.tag_overlays, {}) : { at = "${p}.yaml: tag_overlays.${t}", value = v }],
-    )
-  ])
+  overlay_blocks = concat(
+    flatten([
+      for p, r in local.repos : concat(
+        [for o in ["overlay", "dev_overlay"] : { at = "${p}.yaml: ${o}", value = r[o] } if contains(keys(r), o)],
+        [for t, v in try(r.tag_overlays, {}) : { at = "${p}.yaml: tag_overlays.${t}", value = v }],
+      )
+    ]),
+    [for o in ["overlay", "dev_overlay"] : { at = "_overlays.yaml: ${o}", value = local.root_overlays[o] } if contains(keys(local.root_overlays), o)],
+  )
   unknown_keys = concat(
+    [for k in keys(local.root_overlays) : "_overlays.yaml: ${k}" if !contains(["overlay", "dev_overlay"], k)],
     flatten([for p, r in local.repos : [for k in keys(r) : "${p}.yaml: ${k}" if !contains(local.repo_keys, k)]]),
     flatten([for b in local.overlay_blocks : [for k in keys(b.value) : "${b.at}.${k}" if !contains(local.overlay_keys, k)]]),
   )
