@@ -22,7 +22,6 @@ exact tag. Overlays are validated and converted by
 | `dev_overlay` | The repo's own overlay for `-dev` tags |
 | `tag_overlays` | Map of exact tag to overlay |
 | `shared_bindings` | Shared overlays to bind, by name: `overlay_id`, and `kind` `ALL`, `VARIANT` or `EXACT` with a `tag` |
-| `delete_on_destroy` | Delete the repo with `chainctl` when it's removed, since the provider can't; defaults to false |
 
 An overlay can be bound to a repo only once, so `shared_bindings` is keyed by
 overlay name and changing an entry's kind or tag replaces that binding in

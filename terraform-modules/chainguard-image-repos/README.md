@@ -96,8 +96,8 @@ Pulls, mirrors and Dockerfiles must include the folder path.
 The provider doesn't support deleting repos. Deletes fail deliberately with
 an "Image repos cannot be deleted through Terraform" error.
 
-By default, in this module, delete the repo yourself with `chainctl`, then
-remove its file:
+To remove an image, delete its repo with `chainctl` first, then remove its
+file:
 
 ```bash
 chainctl images repos delete <id>
@@ -109,17 +109,9 @@ files remain in its directory, the apply also removes the folder, whatever
 else was created in it outside Terraform. Renaming or moving a file removes
 the image at the old path too, so delete that repo the same way.
 
-Alternatively, apply with `delete_removed_repos` set, and the module deletes
-the repo with `chainctl` itself when you remove the file:
-
-```bash
-terraform apply -var organization=example.com -var delete_removed_repos=true
-```
-
-That apply still fails with the provider's error, and the next apply
-completes the removal. It also needs `chainctl` wherever you run Terraform,
-authenticated as an identity that can delete repos. Turning the setting on or
-off never deletes anything by itself.
+Removing the file first instead fails the apply after the image's overlay
+bindings are already gone, and every later apply fails until the repo is
+deleted.
 
 ## Customizing images
 
@@ -232,10 +224,8 @@ developers need no Chainguard credentials or local Terraform. A CODEOWNERS
 entry per file or team keeps `overlays/`, the Terraform files and `modules/`
 with the platform team.
 
-With `delete_removed_repos` off, removing a file before its repo has been
-deleted fails the apply after the image's overlay bindings are already gone,
-and every later apply fails until the repo is deleted. CI can catch this on
-the pull request by failing the plan when it deletes a repo:
+CI can catch a file removed before its repo was deleted by failing the plan
+on the pull request:
 
 ```bash
 terraform plan -out plan.tfplan -var organization=example.com

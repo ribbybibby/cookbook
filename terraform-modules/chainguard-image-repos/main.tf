@@ -50,5 +50,4 @@ module "repo" {
     for n, b in module.config.bindings[each.key] : n => merge(b, { overlay_id = chainguard_image_overlay.shared[n].id })
   }
 
-  delete_on_destroy = var.delete_removed_repos
 }
