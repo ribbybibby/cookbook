@@ -238,7 +238,7 @@ terraform apply -var organization=example.com
 and the directory as its folder, and every `overlays/*.yaml`. `folders.tf`
 creates each folder as a `chainguard_group`, one resource per level because
 Terraform can't nest a `for_each` resource under its own instances.
-`main.tf` creates each shared overlay once and calls `modules/image-repo` for
+`main.tf` creates each shared overlay once and calls [`modules/image-repo`](modules/image-repo) for
 each image, which creates the `chainguard_image_repo`, the image's own
 overlays, and a `chainguard_image_overlay_binding` for each:
 
@@ -257,7 +257,7 @@ contains `..` or a space or starts with `_`, so no two overlays' names can
 collide. Overlay names are lowercase, so tags differing only by case are
 rejected.
 
-`modules/overlay-config` declares the overlay type, validates it and builds
+[`modules/overlay-config`](modules/overlay-config) declares the overlay type, validates it and builds
 the provider arguments, creating no resources itself: an overlay that only
 sets `contents.packages` uses the provider's `packages` argument, and
 anything else is sent as a JSON `config`.
@@ -279,27 +279,3 @@ terraform test
 - The provider replaces an overlay whenever its content changes, and every
   binding to it with it, so even a small edit to a shared overlay touches
   each image that binds it in the plan.
-
-## `modules/image-repo`
-
-| Variable | Description |
-|---|---|
-| `parent_id` | UIDP of the organization or folder that owns the repo |
-| `name` | Repo name in your registry |
-| `catalog_source` | Catalog image to sync from; `source` is reserved in module blocks |
-| `overlay_parent_id` | UIDP of the organization that owns the overlays; defaults to `parent_id` |
-| `overlay_name` | Name of the repo's overlay, without spaces; defaults to `name` |
-| `overlay` | The repo's own overlay, applied to every tag |
-| `dev_overlay` | The repo's own overlay for `-dev` tags |
-| `tag_overlays` | Map of exact tag to overlay |
-| `shared_overlay_ids` | Shared overlays to bind to every tag, by name |
-| `shared_dev_overlay_ids` | Shared overlays to bind to `-dev` tags, by name |
-| `shared_tag_overlay_ids` | Shared overlays to bind to exact tags: tag, then name |
-| `delete_on_destroy` | Delete the repo with `chainctl` when it's removed; defaults to false |
-
-| Output | Description |
-|---|---|
-| `id` | Repo UIDP |
-| `overlay_id` | UIDP of `overlay`, or null if unset |
-| `dev_overlay_id` | UIDP of `dev_overlay`, or null if unset |
-| `tag_overlay_ids` | UIDPs of `tag_overlays`, keyed by tag |
