@@ -278,6 +278,12 @@ terraform test
 
 - The provider can't delete repos, so removing an image takes `chainctl`;
   see [Deleting images](#deleting-images).
+- The provider can't change a repo's `source`. It sends back the sync
+  expiration without its fractional seconds, which the API rejects as an
+  attempt to change it.
+- Importing an existing repo leaves its `sync_config` out of state, so the
+  next apply tries to set it and fails the same way. Fill it in from the API
+  with `terraform state push` after importing.
 - The provider replaces an overlay whenever its content changes, and every
   binding to it with it, so even a small edit to a shared overlay touches
   each image that binds it in the plan. The bindings are removed before the
