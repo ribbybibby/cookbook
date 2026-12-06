@@ -75,8 +75,7 @@ it:
 | `repos/custom/team/python.yaml` | `cgr.dev/<organization>/custom/team/python` |
 
 The folder names `charts/` and `iamguarded-charts/` are reserved, because
-Chainguard uses them for Helm charts and Terraform can't take over a folder
-that already exists.
+Chainguard uses them for Helm charts.
 
 Add any other existing top-level folders in your organization to
 `var.reserved_folders`. `chainctl iam folders list <organization>` lists them.
