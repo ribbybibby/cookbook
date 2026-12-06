@@ -237,33 +237,19 @@ terraform apply -var organization=example.com
 
 ## How it works
 
-`repos.tf` reads every `repos/**/*.yaml`, using the filename as the repo name
-and the directory as its folder, and every `overlays/*.yaml`. `folders.tf`
-creates each folder as a `chainguard_group`, one resource per level because
-Terraform can't nest a `for_each` resource under its own instances.
-`main.tf` creates each shared overlay once and calls [`modules/image-repo`](modules/image-repo) for
-each image, which creates the `chainguard_image_repo`, the image's own
-overlays, and a `chainguard_image_overlay_binding` for each:
+`repos.tf` reads every `repos/**/*.yaml` and `overlays/*.yaml`.
 
-| Overlay | Name | Bound to |
-|---|---|---|
-| `overlays/<name>.yaml` | `_<name>` | every image that binds it |
-| `overlay` | `<path>` | all tags |
-| `dev_overlay` | `<path> dev` | the `DEV` variant |
-| `tag_overlays` | `<path> tag <tag>` | that exact tag |
+`folders.tf` creates a `chainguard_group` for each folder under `repos/`.
 
-The API only accepts overlays on the organization, even for repos in
-folders, so overlay names must be unique across the whole organization.
-`<path>` is the repo's path under `repos/` with folders joined by `..`, so
-`custom/team/python` becomes `custom..team..python`. No OCI path component
-contains `..` or a space or starts with `_`, so no two overlays' names can
-collide. Overlay names are lowercase, so tags differing only by case are
-rejected.
+`main.tf` creates a `chainguard_image_overlay` for each file in `overlays/`,
+validated by [`modules/overlay-config`](modules/overlay-config). It uses
+[`modules/image-repo`](modules/image-repo) to create each repo in its folder,
+with the repo's own overlays and its overlay bindings.
 
-[`modules/overlay-config`](modules/overlay-config) declares the overlay type, validates it and builds
-the provider arguments, creating no resources itself: an overlay that only
-sets `contents.packages` uses the provider's `packages` argument, and
-anything else is sent as a JSON `config`.
+Overlays always belong to the organization, so their names are unique across
+it. Shared overlays are named `_<name>`. A repo's own overlays are named
+after its path, with folders joined by `..`: `custom..team..python`,
+`custom..team..python dev`, and so on.
 
 ## Testing
 
