@@ -3,7 +3,7 @@
 Validates a Custom Assembly overlay and converts it into the arguments
 `chainguard_image_overlay` takes. It creates no resources.
 
-The overlay is written in the same YAML that
+The overlay is written in the same YAML schema that
 [`chainctl` accepts](https://www.chainguard.dev/docs/chainguard/containers/custom-assembly/custom-assembly-chainctl).
 This module is the only place its type is declared.
 

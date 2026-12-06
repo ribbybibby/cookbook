@@ -123,7 +123,7 @@ Images are customized with Custom Assembly overlays.
 
 ### Define overlays
 
-Define shared overlays in `overlays/`, one per file, in the same YAML that
+Define shared overlays in `overlays/`, one per file, in the same YAML schema that
 [`chainctl` accepts](https://www.chainguard.dev/docs/chainguard/containers/custom-assembly/custom-assembly-chainctl).
 `overlays/common.yaml` holds the configuration that should be common to most
 images, such as the corporate CA certificate and the internal APK mirror:
