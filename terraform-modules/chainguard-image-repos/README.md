@@ -120,9 +120,10 @@ Images are customized with Custom Assembly overlays.
 
 ### Define overlays
 
-Define shared overlays in `overlays/`, one per file. `overlays/common.yaml`
-holds the configuration that should be common to most images, such as the
-corporate CA certificate and the internal APK mirror:
+Define shared overlays in `overlays/`, one per file, in the same YAML that
+[`chainctl` accepts](https://www.chainguard.dev/docs/chainguard/containers/custom-assembly/custom-assembly-chainctl).
+`overlays/common.yaml` holds the configuration that should be common to most
+images, such as the corporate CA certificate and the internal APK mirror:
 
 ```yaml
 # overlays/common.yaml
@@ -214,55 +215,6 @@ name needs quoting, because braces are YAML syntax there.
 
 Quote tags that look like numbers in `tag_overlays` and `tag_bindings`: YAML
 reads an unquoted `3.10` as the number 3.1, so `terraform plan` rejects it.
-
-### How overlays combine
-
-An image's shared overlays and its own `overlay` are separate bindings on the
-same tags, so the API requires them to combine the same way in any order.
-Packages and runtime repositories add up, and the same key set to the same
-value is fine, but a key set to different values is rejected. An image can't
-override what a shared overlay sets: it either takes the overlay or doesn't
-bind it. `terraform plan` reports such conflicts, and an overlay bound to an
-image twice, before the API does.
-
-Where overlays of different kinds match a tag they layer in order: those
-bound to every tag, then `-dev`, then the exact tag.
-
-Changing a shared overlay replaces that one overlay and its bindings, so the
-plan lists every image that binds it. The `effective_overlays`
-output shows what each image gets from all its bound overlays combined, and
-from which files.
-
-## Overlay fields
-
-An overlay sets at least one of the following besides `accounts.run_as`,
-which the API doesn't accept on its own. They cover the API's
-`CustomOverlay` apart from `contents.exclude`, which isn't available to every
-organization, and the Guarded Entrypoint fields, which are in beta.
-
-| Field | Contents |
-|---|---|
-| `contents.packages` | Packages to add |
-| `contents.runtime_repositories` | APK repositories for the image at runtime, replacing the defaults |
-| `contents.runtime_keyring` | `name` and `content` of APK signing keys for those repositories |
-| `environment` | Environment variables |
-| `annotations` | Image annotations |
-| `accounts.run_as` | User the image runs as |
-| `accounts.users` | Users, each with a `username` |
-| `accounts.groups` | Groups, each with a `groupname` |
-| `certificates.additional` | `name` and `content` of PEM certificates |
-| `certificates.providers` | Packages that provide certificates |
-
-Runtime repositories and keys only change what the image uses at runtime;
-Custom Assembly always resolves packages from Chainguard at build time. The
-API rejects environment variables starting with `CHAINGUARD_`, annotations
-starting with `dev.chainguard.` or `org.opencontainers.`, and duplicate names
-within a list, so `terraform plan` does too.
-
-The `yaml-language-server` comment points editors with YAML language support
-at `schema.json`, so fields autocomplete and typos are flagged as you type.
-Unknown keys also fail `terraform plan`, because Terraform would otherwise
-drop them silently.
 
 ## Workflow
 
