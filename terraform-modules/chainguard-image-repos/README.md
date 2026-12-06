@@ -274,13 +274,11 @@ terraform test
 
 ## Known gaps
 
-- The provider can't delete repos, so removing an image takes `chainctl` and
-  a second apply; see [Deleting images](#deleting-images).
+- The provider can't delete repos, so removing an image takes `chainctl`;
+  see [Deleting images](#deleting-images).
 - The provider replaces an overlay whenever its content changes, and every
   binding to it with it, so even a small edit to a shared overlay touches
   each image that binds it in the plan.
-- `active_tags`, `bundles`, `tier`, `readme` and `description` are ignored
-  after creation because the catalog sync manages them.
 
 ## `modules/image-repo`
 
