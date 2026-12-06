@@ -4,6 +4,25 @@
 locals {
   o = var.overlay
 
+  # Keys in raw that the typed overlay doesn't have, at each level the type
+  # declares, so the type above stays the only list of allowed keys.
+  unknown_keys = var.raw == null ? [] : concat(
+    [for k in try(keys(var.raw), []) : k if !contains(keys(local.o), k)],
+    flatten([
+      for s in ["contents", "accounts", "certificates"] : [
+        for k in try(keys(var.raw[s]), []) : "${s}.${k}" if !contains(keys(local.o[s]), k)
+      ]
+    ]),
+    flatten([
+      for path in ["contents.runtime_keyring", "accounts.users", "accounts.groups", "certificates.additional"] : [
+        for i, e in try(var.raw[split(".", path)[0]][split(".", path)[1]], []) : [
+          for k in try(keys(e), []) : "${path}[${i}].${k}"
+          if !contains(try(keys(local.o[split(".", path)[0]][split(".", path)[1]][i]), []), k)
+        ]
+      ]
+    ]),
+  )
+
   packages_only = local.o.accounts.run_as == null && 0 == (
     length(local.o.contents.runtime_repositories) + length(local.o.contents.runtime_keyring) +
     length(local.o.environment) + length(local.o.annotations) + length(local.o.accounts.users) +

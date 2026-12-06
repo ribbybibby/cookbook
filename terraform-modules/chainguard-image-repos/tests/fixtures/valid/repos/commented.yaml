@@ -1,0 +1,6 @@
+# Every item commented out leaves bindings with no value, which means unset.
+bindings:
+  # - common
+overlay:
+  # environment:
+  #   TZ: UTC

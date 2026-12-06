@@ -9,7 +9,8 @@ than a Terraform change.
 .
 ├── modules
 │   ├── image-repo              # one image repo, its own overlays and its bindings
-│   └── overlay-config          # validates an overlay and builds its API arguments
+│   ├── overlay-config          # validates an overlay and builds its API arguments
+│   └── repo-config             # reads and validates repos/ and overlays/
 ├── overlays                    # shared overlays that images bind
 │   ├── common.yaml             # configuration common to most images
 │   ├── debug-tools.yaml
@@ -29,11 +30,13 @@ than a Terraform change.
 │   ├── python-ci.yaml          # source: python
 │   └── schema.json
 ├── tests
-│   └── plan.tftest.hcl
+│   ├── fixtures
+│   ├── plan.tftest.hcl
+│   └── repo_config.tftest.hcl
 ├── folders.tf                  # creates folders for directories under repos/
 ├── main.tf                     # creates overlays, calls the submodule per image
 ├── outputs.tf
-├── repos.tf                    # loads and validates repos/ and overlays/
+├── repos.tf                    # reads repos/ and overlays/ with modules/repo-config
 └── variables.tf
 ```
 
@@ -51,7 +54,8 @@ bindings:
 ```
 
 An empty file, such as `repos/haproxy.yaml`, syncs the catalog image
-unchanged.
+unchanged. Only `.yaml` files are read, and the plan fails on anything else
+in `repos/`.
 
 For a custom-named image, set `source` to the catalog image it syncs from.
 This lets you keep several differently customized images built from the same
@@ -96,13 +100,14 @@ By default, in this module, delete the repo yourself with `chainctl`, then
 remove its file:
 
 ```bash
-chainctl images repos delete <repo> --parent <organization>[/<folder>]
+chainctl images repos delete <id>
 ```
 
-The next apply finds the repo gone, removes it from state along with its
-overlay bindings, and removes its folder if the folder is now empty. Renaming
-or moving a file removes the image at the old path too, so delete that repo
-the same way.
+`terraform output repo_ids` lists each repo's ID. The next apply finds the
+repo gone and removes it from state along with its overlay bindings. If no
+files remain in its directory, the apply also removes the folder, whatever
+else was created in it outside Terraform. Renaming or moving a file removes
+the image at the old path too, so delete that repo the same way.
 
 Alternatively, apply with `delete_removed_repos` set, and the module deletes
 the repo with `chainctl` itself when you remove the file:
@@ -180,8 +185,8 @@ tag_bindings:
 ```
 
 An overlay can be bound to an image only once, so the same name can't appear
-in more than one of these. Nothing applies unless an image binds it, so an
-image with no bindings is the catalog image unchanged.
+in more than one of these. An image with no bindings and no overlays of its
+own is the catalog image unchanged.
 
 ### Repo-specific configuration
 
@@ -215,8 +220,9 @@ version when it builds the tag, so 3.12 tags get `py3.12-pytest`. A tag
 whose version has no matching package fails to build. In a `[...]` list the
 name needs quoting, because braces are YAML syntax there.
 
-Quote tags that look like numbers in `tag_overlays` and `tag_bindings`: YAML
-reads an unquoted `3.10` as the number 3.1, so `terraform plan` rejects it.
+Quote keys that look like numbers, such as the tags in `tag_overlays` and
+`tag_bindings`: YAML reads an unquoted `3.10` as the number 3.1, so
+`terraform plan` rejects them.
 
 ## Workflow
 
@@ -225,6 +231,21 @@ Developers change files in `repos/` through pull requests. CI runs
 developers need no Chainguard credentials or local Terraform. A CODEOWNERS
 entry per file or team keeps `overlays/`, the Terraform files and `modules/`
 with the platform team.
+
+With `delete_removed_repos` off, removing a file before its repo has been
+deleted fails the apply after the image's overlay bindings are already gone,
+and every later apply fails until the repo is deleted. CI can catch this on
+the pull request by failing the plan when it deletes a repo:
+
+```bash
+terraform plan -out plan.tfplan -var organization=example.com
+terraform show -json plan.tfplan | jq -e '
+  [.resource_changes[] | select(.type == "chainguard_image_repo" and (.change.actions | index("delete")))]
+  | length == 0' > /dev/null || {
+  echo "This change removes an image repo. Delete it with chainctl first; see Deleting images."
+  exit 1
+}
+```
 
 To run it by hand:
 
@@ -236,7 +257,9 @@ terraform apply -var organization=example.com
 
 ## How it works
 
-`repos.tf` reads every `repos/**/*.yaml` and `overlays/*.yaml`.
+`repos.tf` reads every `repos/**/*.yaml` and `overlays/*.yaml` with
+[`modules/repo-config`](modules/repo-config), which checks them and reports
+every problem in one plan error.
 
 `folders.tf` creates a `chainguard_group` for each folder under `repos/`.
 
@@ -252,7 +275,8 @@ after its path, with folders joined by `..`: `custom..team..python`,
 
 ## Testing
 
-`tests/` runs the submodules against a mocked provider, so it needs no
+`tests/` runs the submodules against a mocked provider, and
+`modules/repo-config` against the files in `tests/fixtures/`, so it needs no
 credentials:
 
 ```bash
@@ -266,4 +290,9 @@ terraform test
   see [Deleting images](#deleting-images).
 - The provider replaces an overlay whenever its content changes, and every
   binding to it with it, so even a small edit to a shared overlay touches
-  each image that binds it in the plan.
+  each image that binds it in the plan. The bindings are removed before the
+  new overlay is created, so if the API rejects the new content, images that
+  bind it go without it until a fix is applied.
+- Overlay names share the organization's namespace with overlays created
+  outside this configuration, so one created by hand with a name used here,
+  such as `perl`, makes the apply fail.

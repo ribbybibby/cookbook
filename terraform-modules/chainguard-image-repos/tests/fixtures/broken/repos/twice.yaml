@@ -1,0 +1,5 @@
+bindings:
+  - common
+tag_bindings:
+  "3.10":
+    - common

@@ -12,8 +12,12 @@ This module is the only place its type is declared.
 | Variable | Description |
 |---|---|
 | `overlay` | The overlay to convert |
+| `raw` | The same overlay, untyped, to check for unknown keys; omit to skip |
+| `label` | Where the overlay came from, for error messages |
 
-The overlay is rejected if it sets nothing but `accounts.run_as`, sets an
+Type conversion silently drops keys the type doesn't declare, so passing the
+overlay a second time as `raw` is how misspelled keys are caught. The
+overlay is also rejected if it sets nothing but `accounts.run_as`, sets an
 environment variable starting with `CHAINGUARD_` or an annotation starting
 with `dev.chainguard.` or `org.opencontainers.`, or repeats a name within
 `contents.runtime_keyring`, `accounts.users`, `accounts.groups` or

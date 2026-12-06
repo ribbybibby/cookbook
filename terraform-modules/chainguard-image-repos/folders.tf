@@ -1,7 +1,7 @@
 # One resource per level because a for_each resource can't reference its own
-# instances. Raising local.max_depth needs another level here.
+# instances. Raising max_depth in modules/repo-config needs another level here.
 resource "chainguard_group" "folder_l1" {
-  for_each = toset([for f in local.folder_paths : f if length(split("/", f)) == 1])
+  for_each = toset([for f in module.config.folder_paths : f if length(split("/", f)) == 1])
 
   name        = each.key
   description = "Managed by Terraform."
@@ -9,7 +9,7 @@ resource "chainguard_group" "folder_l1" {
 }
 
 resource "chainguard_group" "folder_l2" {
-  for_each = toset([for f in local.folder_paths : f if length(split("/", f)) == 2])
+  for_each = toset([for f in module.config.folder_paths : f if length(split("/", f)) == 2])
 
   name        = basename(each.key)
   description = "Managed by Terraform."
@@ -17,7 +17,7 @@ resource "chainguard_group" "folder_l2" {
 }
 
 resource "chainguard_group" "folder_l3" {
-  for_each = toset([for f in local.folder_paths : f if length(split("/", f)) == 3])
+  for_each = toset([for f in module.config.folder_paths : f if length(split("/", f)) == 3])
 
   name        = basename(each.key)
   description = "Managed by Terraform."

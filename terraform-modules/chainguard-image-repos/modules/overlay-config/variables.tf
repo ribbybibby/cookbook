@@ -68,3 +68,15 @@ variable "overlay" {
     error_message = "Names in contents.runtime_keyring, accounts.users, accounts.groups and certificates.additional must be unique within each list."
   }
 }
+
+variable "raw" {
+  description = "The same overlay, untyped. Type conversion silently drops unknown keys, so comparing the two is how misspellings are caught. Omit to skip the check."
+  type        = any
+  default     = null
+}
+
+variable "label" {
+  description = "Where the overlay came from, for error messages."
+  type        = string
+  default     = "overlay"
+}

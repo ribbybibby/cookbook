@@ -13,19 +13,20 @@ exact tag. Overlays are validated and converted by
 | Variable | Description |
 |---|---|
 | `parent_id` | UIDP of the organization or folder that owns the repo |
+| `organization_id` | UIDP of the organization, which owns the overlays; the API rejects overlays on a folder |
 | `name` | Repo name in your registry |
 | `catalog_source` | Catalog image to sync from; `source` is reserved in module blocks |
-| `overlay_parent_id` | UIDP of the organization that owns the overlays, which the API requires when `parent_id` is a folder; defaults to `parent_id` |
+| `label` | Where the repo is configured, for error messages; defaults to `name` |
 | `overlay_name` | Name of the repo's overlay, unique in the organization and without spaces; defaults to `name` |
 | `overlay` | The repo's own overlay, applied to every tag |
 | `dev_overlay` | The repo's own overlay for `-dev` tags |
 | `tag_overlays` | Map of exact tag to overlay |
-| `shared_overlay_ids` | Shared overlays to bind to every tag: name to UIDP |
-| `shared_dev_overlay_ids` | Shared overlays to bind to `-dev` tags: name to UIDP |
-| `shared_tag_overlay_ids` | Shared overlays to bind to exact tags: tag, then name to UIDP |
+| `shared_bindings` | Shared overlays to bind, by name: `overlay_id`, and `kind` `ALL`, `VARIANT` or `EXACT` with a `tag` |
 | `delete_on_destroy` | Delete the repo with `chainctl` when it's removed, since the provider can't; defaults to false |
 
-Overlays bound to the same tags must not set the same key to different
+An overlay can be bound to a repo only once, so `shared_bindings` is keyed by
+overlay name and changing an entry's kind or tag replaces that binding in
+place. Overlays bound to the same tags must not set the same key to different
 values, or the API rejects the binding.
 
 ## Outputs

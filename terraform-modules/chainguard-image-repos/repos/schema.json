@@ -90,7 +90,8 @@
                 "type": "object",
                 "additionalProperties": false,
                 "required": [
-                  "name"
+                  "name",
+                  "content"
                 ],
                 "properties": {
                   "name": {
@@ -206,7 +207,8 @@
                 "type": "object",
                 "additionalProperties": false,
                 "required": [
-                  "name"
+                  "name",
+                  "content"
                 ],
                 "properties": {
                   "name": {

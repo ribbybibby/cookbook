@@ -1,5 +1,5 @@
 # yaml-language-server: $schema=./schema.json
-# The organization's defaults; most repos subscribe with overlays: [common].
+# The organization's defaults; most repos bind it with bindings: [common].
 environment:
   TZ: UTC
 annotations:

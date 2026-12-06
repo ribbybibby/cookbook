@@ -1,10 +1,10 @@
 terraform {
-  required_version = ">= 1.5.0"
+  required_version = ">= 1.7.0"
 
   required_providers {
     chainguard = {
       source  = "chainguard-dev/chainguard"
-      version = ">= 0.4.6"
+      version = "~> 0.6.4"
     }
   }
 }

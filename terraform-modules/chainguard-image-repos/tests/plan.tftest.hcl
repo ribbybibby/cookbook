@@ -11,9 +11,10 @@ mock_provider "chainguard" {
 # The root's chainguard_group lookup can't be mocked (its id isn't computed),
 # so these run against the submodules.
 variables {
-  parent_id      = "0123456789abcdef0123456789abcdef01234567"
-  name           = "python"
-  catalog_source = "python"
+  parent_id       = "0123456789abcdef0123456789abcdef01234567"
+  organization_id = "0123456789abcdef0123456789abcdef01234567"
+  name            = "python"
+  catalog_source  = "python"
 }
 
 # modules/overlay-config
@@ -118,6 +119,22 @@ run "config_rejects_duplicate_names" {
   expect_failures = [var.overlay]
 }
 
+run "config_rejects_unknown_keys" {
+  command = plan
+
+  module {
+    source = "./modules/overlay-config"
+  }
+
+  variables {
+    overlay = { contents = { pacakges = ["curl"], packages = ["jq"] }, accounts = { users = [{ username = "app", home_directory = "/home/app" }] } }
+    raw     = { contents = { pacakges = ["curl"], packages = ["jq"] }, accounts = { users = [{ username = "app", home_directory = "/home/app" }] } }
+    label   = "repos/x.yaml overlay"
+  }
+
+  expect_failures = [output.packages]
+}
+
 run "config_rejects_reserved_env" {
   command = plan
 
@@ -186,9 +203,11 @@ run "shared_bindings" {
   }
 
   variables {
-    shared_overlay_ids     = { common = "0123456789abcdef0123456789abcdef01234567/aaaaaaaaaaaaaaaa" }
-    shared_dev_overlay_ids = { debug-tools = "0123456789abcdef0123456789abcdef01234567/bbbbbbbbbbbbbbbb" }
-    shared_tag_overlay_ids = { "3.10" = { pip = "0123456789abcdef0123456789abcdef01234567/cccccccccccccccc" } }
+    shared_bindings = {
+      common      = { overlay_id = "0123456789abcdef0123456789abcdef01234567/aaaaaaaaaaaaaaaa", kind = "ALL" }
+      debug-tools = { overlay_id = "0123456789abcdef0123456789abcdef01234567/bbbbbbbbbbbbbbbb", kind = "VARIANT" }
+      pip         = { overlay_id = "0123456789abcdef0123456789abcdef01234567/cccccccccccccccc", kind = "EXACT", tag = "3.10" }
+    }
   }
 
   assert {
@@ -197,18 +216,18 @@ run "shared_bindings" {
   }
   assert {
     condition = (
-      chainguard_image_overlay_binding.shared["all:common"].overlay_id == "0123456789abcdef0123456789abcdef01234567/aaaaaaaaaaaaaaaa" &&
-      chainguard_image_overlay_binding.shared["all:common"].tag_selector.kind == "ALL" &&
-      chainguard_image_overlay_binding.shared["dev:debug-tools"].tag_selector.kind == "VARIANT" &&
-      chainguard_image_overlay_binding.shared["dev:debug-tools"].tag_selector.variant_type == "DEV"
+      chainguard_image_overlay_binding.shared["common"].overlay_id == "0123456789abcdef0123456789abcdef01234567/aaaaaaaaaaaaaaaa" &&
+      chainguard_image_overlay_binding.shared["common"].tag_selector.kind == "ALL" &&
+      chainguard_image_overlay_binding.shared["debug-tools"].tag_selector.kind == "VARIANT" &&
+      chainguard_image_overlay_binding.shared["debug-tools"].tag_selector.variant_type == "DEV"
     )
     error_message = "shared bindings wrong"
   }
   assert {
     condition = (
-      chainguard_image_overlay_binding.shared["tag:3.10:pip"].overlay_id == "0123456789abcdef0123456789abcdef01234567/cccccccccccccccc" &&
-      chainguard_image_overlay_binding.shared["tag:3.10:pip"].tag_selector.kind == "EXACT" &&
-      chainguard_image_overlay_binding.shared["tag:3.10:pip"].tag_selector.tags == tolist(["3.10"])
+      chainguard_image_overlay_binding.shared["pip"].overlay_id == "0123456789abcdef0123456789abcdef01234567/cccccccccccccccc" &&
+      chainguard_image_overlay_binding.shared["pip"].tag_selector.kind == "EXACT" &&
+      chainguard_image_overlay_binding.shared["pip"].tag_selector.tags == tolist(["3.10"])
     )
     error_message = "shared tag binding wrong"
   }
@@ -222,10 +241,10 @@ run "rejects_invalid_shared_tag" {
   }
 
   variables {
-    shared_tag_overlay_ids = { "-bad" = { pip = "0123456789abcdef0123456789abcdef01234567/cccccccccccccccc" } }
+    shared_bindings = { pip = { overlay_id = "0123456789abcdef0123456789abcdef01234567/cccccccccccccccc", kind = "EXACT", tag = "-bad" } }
   }
 
-  expect_failures = [var.shared_tag_overlay_ids]
+  expect_failures = [var.shared_bindings]
 }
 
 run "overlay_name_and_parent" {
@@ -236,11 +255,10 @@ run "overlay_name_and_parent" {
   }
 
   variables {
-    parent_id         = "0123456789abcdef0123456789abcdef01234567/1111111111111111"
-    overlay_parent_id = "0123456789abcdef0123456789abcdef01234567"
-    overlay_name      = "custom..team..python"
-    overlay           = { contents = { packages = ["curl"] } }
-    dev_overlay       = { contents = { packages = ["strace"] } }
+    parent_id    = "0123456789abcdef0123456789abcdef01234567/1111111111111111"
+    overlay_name = "custom..team..python"
+    overlay      = { contents = { packages = ["curl"] } }
+    dev_overlay  = { contents = { packages = ["strace"] } }
   }
 
   assert {

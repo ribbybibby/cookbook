@@ -16,15 +16,7 @@ locals {
     },
   )
 
-  shared_bindings = merge(
-    { for n, id in var.shared_overlay_ids : "all:${n}" => { overlay_id = id, kind = "ALL", tag = null } },
-    { for n, id in var.shared_dev_overlay_ids : "dev:${n}" => { overlay_id = id, kind = "VARIANT", tag = null } },
-    merge([
-      for t, ids in var.shared_tag_overlay_ids : {
-        for n, id in ids : "tag:${t}:${n}" => { overlay_id = id, kind = "EXACT", tag = t }
-      }
-    ]...),
-  )
+  label = coalesce(var.label, var.name)
 }
 
 resource "chainguard_image_repo" "this" {
@@ -47,8 +39,8 @@ resource "chainguard_image_repo" "this" {
   }
 }
 
-# The provider's delete for chainguard_image_repo is a no-op, so removing a
-# repo here would otherwise leave it behind. This runs chainctl when the repo
+# The provider's delete for chainguard_image_repo always fails, so removing a
+# repo here would otherwise leave it behind and fail the apply. This runs chainctl when the repo
 # is removed, if delete_on_destroy was true at the last apply. The flag lives
 # in input, which updates in place, so changing it never deletes anything;
 # the repo ID is in triggers_replace, so a replaced repo is deleted too.
@@ -70,6 +62,8 @@ module "config" {
   for_each = local.overlays
 
   overlay = each.value.config
+  raw     = each.value.config
+  label   = "${local.label} ${each.key == "all" ? "overlay" : each.key == "dev" ? "dev_overlay" : "tag_overlays.${each.value.tag}"}"
 }
 
 # The provider's repo resource has no overlay argument; an overlay is a
@@ -77,7 +71,7 @@ module "config" {
 resource "chainguard_image_overlay" "this" {
   for_each = local.overlays
 
-  parent_id = coalesce(var.overlay_parent_id, var.parent_id)
+  parent_id = var.organization_id
   name      = each.value.name
   packages  = module.config[each.key].packages
   config    = module.config[each.key].config
@@ -101,8 +95,11 @@ resource "chainguard_image_overlay_binding" "this" {
   }
 }
 
+# Keyed by name alone, so moving an overlay to another selector replaces the
+# binding in order rather than racing a new binding against the old one: the
+# API allows only one binding per overlay and repo.
 resource "chainguard_image_overlay_binding" "shared" {
-  for_each = local.shared_bindings
+  for_each = var.shared_bindings
 
   # Destroyed before the repo is deleted.
   depends_on = [terraform_data.delete_on_destroy]

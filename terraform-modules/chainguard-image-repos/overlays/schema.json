@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Common overlay",
-  "description": "An overlay that repos subscribe to by filename with overlays: or dev_overlays:.",
+  "description": "A shared overlay that repos bind by filename with bindings:, dev_bindings: or tag_bindings:.",
   "$ref": "../repos/schema.json#/definitions/overlay"
 }

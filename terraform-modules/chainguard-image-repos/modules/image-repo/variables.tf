@@ -14,13 +14,18 @@ variable "catalog_source" {
 }
 
 variable "delete_on_destroy" {
-  description = "Delete the repo with chainctl when it's removed from the configuration; the provider's own delete is a no-op. Needs chainctl, authenticated with permission to delete repos, wherever Terraform applies."
+  description = "Delete the repo with chainctl when it's removed from the configuration, since the provider's own delete always fails. Needs chainctl, authenticated with permission to delete repos, wherever Terraform applies."
   type        = bool
   default     = false
 }
 
-variable "overlay_parent_id" {
-  description = "UIDP of the organization that owns the repo's overlays. The API only accepts overlays on an organization, so set this when parent_id is a folder. Defaults to parent_id."
+variable "organization_id" {
+  description = "UIDP of the organization, which owns the repo's overlays: the API only accepts overlays on an organization, even for a repo in a folder."
+  type        = string
+}
+
+variable "label" {
+  description = "Where the repo is configured, for error messages."
   type        = string
   default     = null
 }
@@ -36,26 +41,26 @@ variable "overlay_name" {
   }
 }
 
-variable "shared_overlay_ids" {
-  description = "UIDPs of shared overlays to bind to every tag, keyed by a stable name. They must not conflict with each other or with overlay."
-  type        = map(string)
-  default     = {}
-}
-
-variable "shared_dev_overlay_ids" {
-  description = "UIDPs of shared overlays to bind to the \"-dev\" tags, keyed by a stable name. They must not conflict with each other or with dev_overlay."
-  type        = map(string)
-  default     = {}
-}
-
-variable "shared_tag_overlay_ids" {
-  description = "UIDPs of shared overlays to bind to exact tags: tag => stable name => UIDP. Those on one tag must not conflict with each other or with that tag's entry in tag_overlays."
-  type        = map(map(string))
-  default     = {}
+variable "shared_bindings" {
+  description = "Shared overlays to bind, keyed by a stable name such as the overlay's: kind ALL (every tag), VARIANT (\"-dev\" tags) or EXACT (the one tag in tag). An overlay can be bound to a repo only once, so the name is also the binding's key, and changing its kind or tag replaces it in place. Overlays on the same tags must not conflict."
+  type = map(object({
+    overlay_id = string
+    kind       = string
+    tag        = optional(string)
+  }))
+  default = {}
 
   validation {
-    condition     = alltrue([for t in keys(var.shared_tag_overlay_ids) : can(regex("^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$", t))])
-    error_message = "shared_tag_overlay_ids keys must be valid OCI tags."
+    condition     = alltrue([for b in values(var.shared_bindings) : contains(["ALL", "VARIANT", "EXACT"], b.kind)])
+    error_message = "shared_bindings kind must be ALL, VARIANT or EXACT."
+  }
+
+  validation {
+    condition = alltrue([
+      for b in values(var.shared_bindings) :
+      b.kind == "EXACT" ? can(regex("^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$", b.tag)) : b.tag == null
+    ])
+    error_message = "shared_bindings tag must be a valid OCI tag for kind EXACT, and unset otherwise."
   }
 }
 
