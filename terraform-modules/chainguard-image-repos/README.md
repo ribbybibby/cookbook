@@ -274,6 +274,9 @@ terraform init
 terraform test
 ```
 
+The root module isn't tested this way: the provider's `chainguard_group` data
+source has no computed `id`, so a mock can't supply the organization.
+
 ## Known gaps
 
 - The provider can't delete repos, so removing an image takes `chainctl`;
@@ -283,12 +286,22 @@ terraform test
   attempt to change it.
 - Importing an existing repo leaves its `sync_config` out of state, so the
   next apply tries to set it and fails the same way. Fill it in from the API
-  with `terraform state push` after importing.
+  with `terraform state push` after importing. Only repos that sync from the
+  catalog can be imported, and a repo's legacy `custom_overlay`, which the
+  provider doesn't model, stays as it is. An imported folder's description
+  is replaced with "Managed by Terraform."
 - The provider replaces an overlay whenever its content changes, and every
   binding to it with it, so even a small edit to a shared overlay touches
   each image that binds it in the plan. The bindings are removed before the
   new overlay is created, so if the API rejects the new content, images that
   bind it go without it until a fix is applied.
+- The provider also replaces a binding when its tags change, so moving an
+  overlay between `bindings`, `dev_bindings` and `tag_bindings` removes it
+  from the image before binding it again.
+- The provider can't bind an overlay to every repo in the organization, as
+  `chainctl images overlays attach --all-repos` does, so each image lists
+  the shared overlays it takes. Overlays belong to the organization, so they
+  can't be scoped to a folder either.
 - Overlay names share the organization's namespace with overlays created
   outside this configuration, so one created by hand with a name used here,
   such as `perl`, makes the apply fail.
